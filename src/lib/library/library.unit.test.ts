@@ -226,6 +226,7 @@ describe('library domain', () => {
 
     expect(downloadAndStore).toHaveBeenCalledWith(
       'https://v3.fal.media/result.png?token=secret',
+      { proxyMappedHostRules: ['.fal.media', '.fal.ai'] },
     );
     expect(favorite).toMatchObject({
       imageId: 'image-remote-favorite',

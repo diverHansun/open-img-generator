@@ -3,6 +3,7 @@ import { ApiClientError, type ApiClient } from './api-client';
 export type AuthGateState =
   | { state: 'authenticated' }
   | { state: 'unauthenticated' }
+  | { state: 'desktop-only' }
   | { state: 'unavailable'; error: ApiClientError | Error };
 
 /**
@@ -14,9 +15,8 @@ export async function resolveAuthGate(
 ): Promise<AuthGateState> {
   try {
     const session = await client.getAuthSession();
-    return session.authenticated
-      ? { state: 'authenticated' }
-      : { state: 'unauthenticated' };
+    if (session.authenticated) return { state: 'authenticated' };
+    return session.desktopOnly ? { state: 'desktop-only' } : { state: 'unauthenticated' };
   } catch (error) {
     return {
       state: 'unavailable',

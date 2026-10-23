@@ -47,7 +47,6 @@ describe('Windows runtime paths integration', () => {
       mode: 'development',
       platform: process.platform,
       env: process.env,
-      homeDirectory: os.homedir(),
     });
     expect(preflightRuntimePaths(runtimePaths)).toEqual({ warnings: [] });
 

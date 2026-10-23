@@ -43,6 +43,8 @@ export function createDesktopRuntimeEnvironment(input: {
     USER_CONFIG_DIR: input.paths.config,
     APP_LOG_DIR: input.paths.logs,
     APP_AUTH_TOKEN: input.authToken,
+    // Tells the token gate that only the desktop window holds this token.
+    APP_DESKTOP_RUNTIME: '1',
     USER_CONFIG_STORAGE_MODE: input.credentialStorageMode,
     NEXT_TELEMETRY_DISABLED: '1',
   };

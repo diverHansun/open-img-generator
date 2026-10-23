@@ -28,7 +28,7 @@ providers.registry 启动时调用 `resolveCredentials()`，不直接读多处�
 
 ## 3. File Layout
 
-`src/lib/user-config/` 已实现：路径由统一 runtime policy 决定，`USER_CONFIG_DIR` 可显式覆盖。development 默认在 `<projectRoot>/data/config`；Windows Web production 默认在 `%LOCALAPPDATA%/Open Image Generator/config`；macOS/Linux Web production 保持 `~/.config/open-image-generator`。凭据文件名为 `credentials.enc.json`，写入采用临时文件 + rename。POSIX 加固目录 0700、文件 0600；Windows 继承当前用户目录 ACL，不用 POSIX mode 伪装 ACL 保证。
+`src/lib/user-config/` 已实现：路径由统一 runtime policy 决定，`USER_CONFIG_DIR` 可显式覆盖。Web 端所有模式、所有平台都默认在 `<projectRoot>/data/config`（与数据库、图片、日志同在 `data/`），`npm run dev` 与 `npm run start` 共用同一份数据；桌面端通过环境变量指向各自的 `<userData>/data/config`。凭据文件名为 `credentials.enc.json`，写入采用临时文件 + rename。POSIX 加固目录 0700、文件 0600；Windows 继承当前用户目录 ACL，不用 POSIX mode 伪装 ACL 保证。
 
 ---
 

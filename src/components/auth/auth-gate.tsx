@@ -10,7 +10,12 @@ import { createApiClient, resolveAuthGate } from '@/lib/web-client';
 
 import styles from './auth-gate.module.css';
 
-type GateState = 'checking' | 'authenticated' | 'unauthenticated' | 'unavailable';
+type GateState =
+  | 'checking'
+  | 'authenticated'
+  | 'unauthenticated'
+  | 'desktop-only'
+  | 'unavailable';
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const client = React.useMemo(() => createApiClient(), []);
@@ -24,7 +29,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     setState('checking');
     const result = await resolveAuthGate(client);
     if (result.state === 'authenticated') setState('authenticated');
-    else if (result.state === 'unauthenticated') setState('unauthenticated');
+    else if (result.state === 'unauthenticated' || result.state === 'desktop-only') {
+      setState(result.state);
+    }
     else {
       setError(result.error.message);
       setState('unavailable');
@@ -62,6 +69,11 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
             <h1>{t('auth.checking')}</h1>
             <div className={styles.progress} />
           </>
+        ) : state === 'desktop-only' ? (
+          <div>
+            <h1>{t('auth.desktopTitle')}</h1>
+            <p>{t('auth.desktopDescription')}</p>
+          </div>
         ) : state === 'unauthenticated' ? (
           <>
             <div>

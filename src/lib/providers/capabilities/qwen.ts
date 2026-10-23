@@ -47,6 +47,13 @@ const WAN_MULTIMODAL_ASYNC_PROFILE = {
   aspectRatioSizes: SQUARE_1K_RATIO_SIZES,
 } satisfies QwenImageProfile;
 
+// DashScope signs result URLs for 24 hours; after that the object is gone.
+const QWEN_IMAGE_OUTPUT = {
+  delivery: 'remote',
+  allowedRemoteHosts: ['.aliyuncs.com'],
+  remoteTtlMs: 24 * 60 * 60 * 1000,
+} as const;
+
 const specs = [
   {
     capabilities: {
@@ -63,7 +70,7 @@ const specs = [
       defaultSize: '1024*1024',
     } satisfies ProviderCapabilities,
     profile: QWEN_MULTIMODAL_SYNC_PROFILE,
-    imageOutput: { delivery: 'remote', allowedRemoteHosts: ['.aliyuncs.com'] },
+    imageOutput: QWEN_IMAGE_OUTPUT,
   },
   {
     capabilities: {
@@ -80,7 +87,7 @@ const specs = [
       defaultSize: '1024*1024',
     } satisfies ProviderCapabilities,
     profile: QWEN_MULTIMODAL_SYNC_PROFILE,
-    imageOutput: { delivery: 'remote', allowedRemoteHosts: ['.aliyuncs.com'] },
+    imageOutput: QWEN_IMAGE_OUTPUT,
   },
   {
     capabilities: {
@@ -97,7 +104,7 @@ const specs = [
       defaultSize: '1024*1024',
     } satisfies ProviderCapabilities,
     profile: QWEN_MULTIMODAL_SYNC_PROFILE,
-    imageOutput: { delivery: 'remote', allowedRemoteHosts: ['.aliyuncs.com'] },
+    imageOutput: QWEN_IMAGE_OUTPUT,
   },
   {
     capabilities: {
@@ -114,7 +121,7 @@ const specs = [
       defaultSize: '1024*1024',
     } satisfies ProviderCapabilities,
     profile: QWEN_MULTIMODAL_SYNC_PROFILE,
-    imageOutput: { delivery: 'remote', allowedRemoteHosts: ['.aliyuncs.com'] },
+    imageOutput: QWEN_IMAGE_OUTPUT,
   },
   {
     capabilities: {
@@ -131,7 +138,7 @@ const specs = [
       defaultSize: '1024*1024',
     } satisfies ProviderCapabilities,
     profile: WAN_MULTIMODAL_SYNC_PROFILE,
-    imageOutput: { delivery: 'remote', allowedRemoteHosts: ['.aliyuncs.com'] },
+    imageOutput: QWEN_IMAGE_OUTPUT,
   },
   {
     capabilities: {
@@ -148,7 +155,7 @@ const specs = [
       defaultSize: '1024*1024',
     } satisfies ProviderCapabilities,
     profile: WAN_MULTIMODAL_ASYNC_PROFILE,
-    imageOutput: { delivery: 'remote', allowedRemoteHosts: ['.aliyuncs.com'] },
+    imageOutput: QWEN_IMAGE_OUTPUT,
   },
 ] satisfies readonly ProviderModelSpec<QwenImageProfile>[];
 

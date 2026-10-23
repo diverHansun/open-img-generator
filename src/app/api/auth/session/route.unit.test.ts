@@ -9,6 +9,7 @@ describe('/api/auth/session', () => {
   });
 
   afterEach(() => {
+    delete process.env.APP_DESKTOP_RUNTIME;
     if (originalToken === undefined) delete process.env.APP_AUTH_TOKEN;
     else process.env.APP_AUTH_TOKEN = originalToken;
   });
@@ -29,6 +30,15 @@ describe('/api/auth/session', () => {
 
   it('reports cookie/header authentication through the public bootstrap GET', async () => {
     await expect((await GET(new Request('http://localhost/api/auth/session'))).json()).resolves.toEqual({ authenticated: false });
+    await expect((await GET(new Request('http://localhost/api/auth/session', {
+      headers: { authorization: 'Bearer local-secret' },
+    }))).json()).resolves.toEqual({ authenticated: true });
+  });
+
+  it('tells an unauthenticated browser when only the desktop window holds the token', async () => {
+    process.env.APP_DESKTOP_RUNTIME = '1';
+    await expect((await GET(new Request('http://localhost/api/auth/session'))).json())
+      .resolves.toEqual({ authenticated: false, desktopOnly: true });
     await expect((await GET(new Request('http://localhost/api/auth/session', {
       headers: { authorization: 'Bearer local-secret' },
     }))).json()).resolves.toEqual({ authenticated: true });

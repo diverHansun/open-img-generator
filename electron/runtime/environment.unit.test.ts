@@ -41,6 +41,7 @@ describe('desktop runtime environment', () => {
       HOSTNAME: '127.0.0.1',
       PORT: '43123',
       APP_AUTH_TOKEN: 'launch-token',
+      APP_DESKTOP_RUNTIME: '1',
       DATABASE_URL: `file:${paths.database}`,
       LOCAL_STORAGE_DIR: paths.images,
       USER_CONFIG_DIR: paths.config,

@@ -1,6 +1,5 @@
 import 'server-only';
 
-import os from 'node:os';
 import path from 'node:path';
 
 import {
@@ -25,8 +24,6 @@ export function getRuntimePaths(input: {
   mode?: string;
   platform?: NodeJS.Platform;
   env?: NodeJS.ProcessEnv;
-  homeDirectory?: string;
-  localAppData?: string;
 } = {}): RuntimePaths {
   const env = input.env ?? process.env;
   return resolveRuntimePaths({
@@ -34,7 +31,5 @@ export function getRuntimePaths(input: {
     mode: input.mode,
     platform: input.platform ?? process.platform,
     env,
-    homeDirectory: input.homeDirectory ?? os.homedir(),
-    localAppData: input.localAppData,
   });
 }

@@ -10,14 +10,12 @@ import {
 
 describe('runtime path policy', () => {
   const winProjectRoot = 'D:\\Projects\\图像 工具';
-  const winHome = 'C:\\Users\\测试 用户';
 
   it('keeps all development data below the project data directory', () => {
     expect(resolveRuntimePaths({
       mode: 'development',
       platform: 'win32',
       projectRoot: winProjectRoot,
-      homeDirectory: winHome,
       env: {},
     })).toEqual({
       databasePath: 'D:\\Projects\\图像 工具\\data\\app.db',
@@ -27,41 +25,21 @@ describe('runtime path policy', () => {
     });
   });
 
-  it('uses LOCALAPPDATA for Windows production defaults', () => {
-    expect(resolveRuntimePaths({
-      mode: 'production',
-      platform: 'win32',
-      projectRoot: winProjectRoot,
-      homeDirectory: winHome,
-      localAppData: 'C:\\Users\\测试 用户\\AppData\\Local',
-      env: {},
-    })).toEqual({
-      databasePath: 'C:\\Users\\测试 用户\\AppData\\Local\\Open Image Generator\\app.db',
-      storageRoot: 'C:\\Users\\测试 用户\\AppData\\Local\\Open Image Generator\\images',
-      userConfigDirectory: 'C:\\Users\\测试 用户\\AppData\\Local\\Open Image Generator\\config',
-      logDirectory: 'C:\\Users\\测试 用户\\AppData\\Local\\Open Image Generator\\logs',
-    });
-  });
-
-  it('falls back to the Windows home profile when LOCALAPPDATA is missing', () => {
-    const paths = resolveRuntimePaths({
-      mode: 'production',
-      platform: 'win32',
-      projectRoot: winProjectRoot,
-      homeDirectory: winHome,
-      env: {},
-    });
-    expect(paths.databasePath).toBe(
-      'C:\\Users\\测试 用户\\AppData\\Local\\Open Image Generator\\app.db',
-    );
-  });
+  it.each(['win32', 'darwin', 'linux'] as const)(
+    'keeps %s production data in the same project data directory as development',
+    (platform) => {
+      const projectRoot = platform === 'win32' ? winProjectRoot : '/srv/open image generator';
+      const options = { platform, projectRoot, env: {} };
+      expect(resolveRuntimePaths({ ...options, mode: 'production' }))
+        .toEqual(resolveRuntimePaths({ ...options, mode: 'development' }));
+    },
+  );
 
   it('applies independent non-blank environment overrides', () => {
     const paths = resolveRuntimePaths({
       mode: 'development',
       platform: 'win32',
       projectRoot: winProjectRoot,
-      homeDirectory: winHome,
       env: {
         DATABASE_URL: 'file:./custom/db.sqlite',
         LOCAL_STORAGE_DIR: '.\\custom\\图片',
@@ -122,21 +100,6 @@ describe('runtime path policy', () => {
         resource: 'database',
       });
     }
-  });
-
-  it('preserves existing non-Windows production defaults', () => {
-    expect(resolveRuntimePaths({
-      mode: 'production',
-      platform: 'linux',
-      projectRoot: '/srv/open image generator',
-      homeDirectory: '/home/tester',
-      env: {},
-    })).toEqual({
-      databasePath: '/srv/open image generator/data/app.db',
-      storageRoot: '/srv/open image generator/data/images',
-      userConfigDirectory: '/home/tester/.config/open-image-generator',
-      logDirectory: '/srv/open image generator/data/logs',
-    });
   });
 
   it('resolves mode with CLI precedence and rejects invalid values', () => {

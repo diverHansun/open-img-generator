@@ -50,6 +50,8 @@ export type SafeEventInput =
   | { event: 'storage.recovery_completed'; entityId: string; provider: string; outcome: 'restored' | 'unavailable' | 'conflict' | 'failed' }
   | { event: 'media.remote_reference_accepted'; imageId: string; provider: string; hostname: string }
   | { event: 'media.remote_redirect_served'; imageId: string; provider: string; hostname: string; route: 'preview' | 'download' }
+  | { event: 'media.remote_localized'; imageId: string; provider: string }
+  | { event: 'media.remote_localize_failed'; imageId: string; provider: string; code: string; hostname?: string }
   | { event: 'worker.tick_failed'; code: string };
 
 const EVENT_LEVELS: Record<SafeEventInput['event'], SafeLevel> = {
@@ -65,6 +67,8 @@ const EVENT_LEVELS: Record<SafeEventInput['event'], SafeLevel> = {
   'storage.recovery_completed': 'info',
   'media.remote_reference_accepted': 'info',
   'media.remote_redirect_served': 'info',
+  'media.remote_localized': 'info',
+  'media.remote_localize_failed': 'warn',
   'worker.tick_failed': 'error',
 };
 

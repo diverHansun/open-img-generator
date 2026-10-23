@@ -1,6 +1,8 @@
 import {
   and,
+  asc,
   eq,
+  gt,
   inArray,
   isNotNull,
   isNull,
@@ -9,7 +11,7 @@ import {
   or,
 } from 'drizzle-orm';
 import { db, type DbClient } from '../client';
-import { favorites, images } from '../schema';
+import { favorites, generationJobs, images } from '../schema';
 import type { Image } from '../schema';
 import { NotFoundError } from '../../errors';
 
@@ -258,6 +260,49 @@ export function listKnownRemoteExpiryCandidates(
     lt(images.remoteExpiresAt, now),
     isNull(images.removedAt),
   )).all();
+}
+
+export type RemoteLocalizationCandidate = {
+  id: string;
+  remoteUrl: string;
+  provider: string;
+  model: string;
+  remoteExpiresAt: string | null;
+  createdAt: string;
+};
+
+/** Live remote references whose signed URL has not passed its known expiry. */
+export function listRemoteLocalizationCandidates(
+  now: string,
+  limit: number,
+  client: DbClient = db,
+  after?: Pick<RemoteLocalizationCandidate, 'createdAt' | 'id'>,
+): RemoteLocalizationCandidate[] {
+  return client
+    .select({
+      id: images.id,
+      remoteUrl: images.remoteUrl,
+      provider: generationJobs.provider,
+      model: generationJobs.model,
+      remoteExpiresAt: images.remoteExpiresAt,
+      createdAt: images.createdAt,
+    })
+    .from(images)
+    .innerJoin(generationJobs, eq(images.generationJobId, generationJobs.id))
+    .where(and(
+      eq(images.sourceKind, 'remote'),
+      isNotNull(images.remoteUrl),
+      isNull(images.removedAt),
+      or(isNull(images.remoteExpiresAt), gt(images.remoteExpiresAt, now)),
+      after ? or(
+        gt(images.createdAt, after.createdAt),
+        and(eq(images.createdAt, after.createdAt), gt(images.id, after.id)),
+      ) : undefined,
+    ))
+    .orderBy(asc(images.createdAt), asc(images.id))
+    .limit(limit)
+    .all()
+    .filter((row): row is RemoteLocalizationCandidate => row.remoteUrl !== null);
 }
 
 /**

@@ -3,6 +3,11 @@ import { advance } from './lifecycle';
 import type { AdvanceOutcome } from './state-machine';
 import { cleanupStoredImages } from '../storage';
 import { logSafeEvent } from '../observability/safe-logger';
+import {
+  disableRemoteLocalization,
+  enableRemoteLocalization,
+  requestRemoteImageLocalization,
+} from './remote-localizer';
 
 export type WorkerOptions = {
   db?: DbClient;
@@ -127,11 +132,14 @@ export function startWorker(options: WorkerOptions = {}): () => void {
   let stopped = false;
   let running = false;
   let lastCleanupAt = 0;
+  enableRemoteLocalization(client);
   const tick = async () => {
     if (stopped || running) return;
     running = true;
     try {
       await runWorkerOnce(options);
+      // Downloads run detached so a slow CDN never delays job advancement.
+      requestRemoteImageLocalization();
       const cleanupInterval = Number(process.env.IMAGE_CLEANUP_INTERVAL_MS ?? 3_600_000);
       if (Date.now() - lastCleanupAt >= cleanupInterval) {
         cleanupStoredImages({ db: client });
@@ -148,5 +156,6 @@ export function startWorker(options: WorkerOptions = {}): () => void {
   return () => {
     stopped = true;
     clearInterval(timer);
+    disableRemoteLocalization();
   };
 }

@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { AUTH_COOKIE_NAME, getConfiguredAuthToken, isAuthorizedRequest } from '../../../../lib/auth';
+import {
+  AUTH_COOKIE_NAME,
+  getConfiguredAuthToken,
+  isAuthorizedRequest,
+  isDesktopRuntime,
+} from '../../../../lib/auth';
 import { AuthenticationError, ValidationError } from '../../../../lib/errors';
 import { handleApiError } from '../../error-handler';
 import { readJsonObject } from '../../request-body';
@@ -32,7 +37,12 @@ export async function POST(request: Request) {
 }
 
 export function GET(request: Request) {
-  return NextResponse.json({ authenticated: isAuthorizedRequest(request) });
+  const authenticated = isAuthorizedRequest(request);
+  return NextResponse.json(
+    !authenticated && isDesktopRuntime()
+      ? { authenticated, desktopOnly: true }
+      : { authenticated },
+  );
 }
 
 export function DELETE() {

@@ -44,7 +44,7 @@ web-ui ──HTTP──► api routes ──► library ──► db
 
 1. UI 对 imageId 收藏 → `library.addFavorite`。受管图片在 immediate transaction 内幂等写 favorite；远程图片先 `storage.downloadAndStore(remoteUrl)`，再在同一 immediate transaction 内 CAS 提升为受管图片并写 favorite。
 2. storage 成功但提升未成功时，若当前图片已由其他请求提升则删除本次多余文件；若已成为墓碑则删除本次文件并返回不可用。下载或任一写入失败都不保留新 favorite。
-3. 历史 remote favorite 在 Gallery 仅由用户点“保存到本地”触发同一条补存路径；列表读取与清理不自动下载。
+3. 后台 worker 自动下载仍有效的 remote Image（含历史收藏），通过 CAS 提升为受管图片；失败按退避重试，非重试型远程 HTTP 拒绝连续三次后在本进程停止重试。Gallery 的“保存到本地”仍可主动触发补存；列表读取与清理本身不下载。未收藏图片受保留期限清理，收藏图片持久保留。
 4. Gallery 列表 → `library.listFavorites` → join image/job/generation/session/project → GalleryItem[]；原图丢失时返回 `url: null` 与不可用状态，不删除 favorite。
 
 当服务端远程下载以可回退的 CDN 失败结束时，Web client 可在**同一次收藏点击**中请求 `/api/images/:id`；浏览器能读取到字节时以 `application/octet-stream` POST 至 `/api/images/:id/pin`。pin 路由只接受流式二进制，不接受 URL、文件名或客户端 MIME；storage 重用 25 MiB、magic bytes 和原子 rename 边界，library 仅 CAS 提升 remote Image，随后 Web client 重试标准 `addFavorite`。两段都失败才向 UI 交付错误。

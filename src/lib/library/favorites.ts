@@ -5,6 +5,7 @@ import {
   favorites,
   generationJobs,
   generations,
+  getGenerationJob,
   getImage,
   getImageAvailability,
   images,
@@ -16,6 +17,8 @@ import {
 import { ImageUnavailableError, NotFoundError, ValidationError } from '../errors';
 import { getProject } from './projects';
 import { isKnownProviderId } from '../provider-config/catalog';
+import { providerRemoteHostRules } from '../media-output/remote-url';
+import type { ProviderId } from '../providers/types';
 import type { GalleryItem, Page } from './types';
 import { downloadAndStore, removeStoredFile } from '../storage';
 import type { DownloadAndStoreResult } from '../storage';
@@ -123,7 +126,12 @@ export async function addFavorite(
   }
   if (image.remoteUrl === null) unavailableImage(imageId, client);
 
-  const stored = await downloadAndStore(image.remoteUrl);
+  const job = getGenerationJob(image.generationJobId, client);
+  const stored = await downloadAndStore(image.remoteUrl, {
+    proxyMappedHostRules: job
+      ? providerRemoteHostRules(job.provider as ProviderId, job.model)
+      : [],
+  });
   let promotedStoredBytes = false;
   try {
     client.transaction((tx) => {

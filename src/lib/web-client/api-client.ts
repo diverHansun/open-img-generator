@@ -263,7 +263,7 @@ async function relayBrowserImageBytes(fetcher: FetchLike, imageId: string): Prom
 export function createApiClient(fetcher: FetchLike = fetch) {
   return {
     getAuthSession: (options?: ApiRequestOptions) =>
-      requestJson<{ authenticated: boolean }>(
+      requestJson<{ authenticated: boolean; desktopOnly?: boolean }>(
         fetcher,
         '/api/auth/session',
         requestInitWithSignal(options),

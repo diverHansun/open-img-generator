@@ -14,7 +14,21 @@ export type RemoteImageUrlPolicyOptions = {
   allowInsecureHttp?: boolean;
   /** Explicit local fake-provider opt-in; never enabled by default. */
   allowPrivateAddresses?: boolean;
+  /**
+   * Provider-declared CDN host rules (exact host or `.suffix`). Hosts matching
+   * one may resolve into the benchmarking ranges a local fake-ip proxy uses.
+   */
+  proxyMappedHostRules?: readonly string[];
 };
+
+/** Matches an exact host rule or a leading-dot suffix rule such as `.aliyuncs.com`. */
+export function hostMatchesRule(hostname: string, rule: string): boolean {
+  const normalizedHost = hostname.toLowerCase().replace(/\.$/, '');
+  const normalizedRule = rule.toLowerCase().replace(/\.$/, '');
+  if (!normalizedRule.startsWith('.')) return normalizedHost === normalizedRule;
+  const root = normalizedRule.slice(1);
+  return normalizedHost === root || normalizedHost.endsWith(normalizedRule);
+}
 
 export class RemoteImageUrlError extends Error {
   constructor(
@@ -94,9 +108,36 @@ function isTrustedProxyMappedIpv4(address: string): boolean {
   return a === 198 && (b === 18 || b === 19);
 }
 
+/**
+ * Fake-ip proxies answer AAAA queries from RFC 5180's 2001:2::/48 alongside
+ * 198.18.0.0/15, so a dual-stack answer must accept both benchmarking ranges.
+ */
+function isTrustedProxyMappedIpv6(address: string): boolean {
+  const groups = ipv6Groups(address);
+  return groups !== null && groups[0] === 0x2001 && groups[1] === 0x2 && groups[2] === 0;
+}
+
+/** Expands a plain IPv6 address into its eight 16-bit groups. */
+function ipv6Groups(address: string): number[] | null {
+  if (isIP(address) !== 6 || address.includes('.')) return null;
+  const [head, tail] = address.split('::');
+  const headGroups = head ? head.split(':') : [];
+  const tailGroups = tail ? tail.split(':') : [];
+  const missing = 8 - headGroups.length - tailGroups.length;
+  const groups = tail === undefined
+    ? headGroups
+    : [...headGroups, ...Array<string>(missing).fill('0'), ...tailGroups];
+  return groups.map((group) => Number.parseInt(group, 16));
+}
+
+function isTrustedProxyMappedAddress(address: string): boolean {
+  return isTrustedProxyMappedIpv4(address) || isTrustedProxyMappedIpv6(address);
+}
+
 function isForbiddenIpv6(address: string): boolean {
   const normalized = address.toLowerCase();
   return (
+    isTrustedProxyMappedIpv6(address) ||
     normalized === '::' ||
     normalized === '::1' ||
     normalized.startsWith('::ffff:') ||
@@ -127,12 +168,16 @@ function allowsTrustedProxyMappedAddresses(
   url: URL,
   hostname: string,
   addresses: readonly string[],
+  options: RemoteImageUrlPolicyOptions,
 ): boolean {
+  const trustedHost =
+    trustedProxyMappedHosts().has(hostname) ||
+    (options.proxyMappedHostRules ?? []).some((rule) => hostMatchesRule(hostname, rule));
   return (
     url.protocol === 'https:' &&
-    trustedProxyMappedHosts().has(hostname) &&
+    trustedHost &&
     addresses.length > 0 &&
-    addresses.every(isTrustedProxyMappedIpv4)
+    addresses.every(isTrustedProxyMappedAddress)
   );
 }
 
@@ -185,11 +230,12 @@ export async function validateRemoteImageUrl(
   if (!allowPrivateAddresses(options) && addresses.some(isForbiddenAddress)) {
     // A local transparent proxy can intentionally synthesize 198.18/15 DNS
     // answers for an external CDN. Do not globally permit private/reserved
-    // ranges: this exception is HTTPS-only, exact-host configured, and rejects
-    // mixed DNS answers. The caller repeats this policy after every redirect.
-    if (!allowsTrustedProxyMappedAddresses(parsed, hostname, addresses)) {
+    // ranges: this exception is HTTPS-only, limited to configured exact hosts
+    // or provider-declared CDN rules, and rejects answers outside the
+    // benchmarking ranges. The caller repeats this policy after every redirect.
+    if (!allowsTrustedProxyMappedAddresses(parsed, hostname, addresses, options)) {
       throw new RemoteImageUrlError(
-        addresses.every(isTrustedProxyMappedIpv4)
+        addresses.every(isTrustedProxyMappedAddress)
           ? 'proxy_mapping_not_trusted'
           : 'address_blocked',
         hostname,

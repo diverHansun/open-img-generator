@@ -91,10 +91,50 @@ describe('remote image URL policy', () => {
       .rejects.toBeInstanceOf(RemoteImageUrlError);
   });
 
+  it('allows dual-stack fake-ip answers for a provider-declared CDN suffix', async () => {
+    const rules = ['.aliyuncs.com'];
+
+    await expect(validateRemoteImageUrl(
+      'https://dashscope-a717.oss-accelerate.aliyuncs.com/result.png',
+      {
+        resolveHostname: async () => ['198.18.0.83', '2001:2::51'],
+        proxyMappedHostRules: rules,
+      },
+    )).resolves.toMatchObject({ hostname: 'dashscope-a717.oss-accelerate.aliyuncs.com' });
+
+    await expect(validateRemoteImageUrl('https://evil.example/result.png', {
+      resolveHostname: async () => ['198.18.0.83'],
+      proxyMappedHostRules: rules,
+    })).rejects.toMatchObject({ reason: 'proxy_mapping_not_trusted' });
+
+    await expect(validateRemoteImageUrl('https://cdn.aliyuncs.com/result.png', {
+      resolveHostname: async () => ['198.18.0.83', '10.0.0.8'],
+      proxyMappedHostRules: rules,
+    })).rejects.toMatchObject({ reason: 'address_blocked' });
+
+    await expect(validateRemoteImageUrl('https://cdn.aliyuncs.com/result.png', {
+      resolveHostname: async () => ['198.18.0.83', '2001:3::1', 'fd00::1'],
+      proxyMappedHostRules: rules,
+    })).rejects.toMatchObject({ reason: 'address_blocked' });
+  });
+
   it('allows a local fake-provider target only with both explicit development switches', async () => {
     await expect(validateRemoteImageUrl('http://127.0.0.1/image.png', {
       allowInsecureHttp: true,
       allowPrivateAddresses: true,
     })).resolves.toMatchObject({ protocol: 'http:' });
+  });
+
+  it('requires CDN trust for IPv6-only fake-ip answers', async () => {
+    for (const address of ['2001:2::51', '2001:0002:0000:0:0:0:0:51']) {
+      await expect(validateRemoteImageUrl('https://evil.example/result.png', {
+        resolveHostname: async () => [address],
+        proxyMappedHostRules: ['.aliyuncs.com'],
+      })).rejects.toMatchObject({ reason: 'proxy_mapping_not_trusted' });
+      await expect(validateRemoteImageUrl('https://cdn.aliyuncs.com/result.png', {
+        resolveHostname: async () => [address],
+        proxyMappedHostRules: ['.aliyuncs.com'],
+      })).resolves.toMatchObject({ hostname: 'cdn.aliyuncs.com' });
+    }
   });
 });

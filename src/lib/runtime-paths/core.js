@@ -158,29 +158,15 @@ export function resolveRuntimePaths(input) {
   const pathApi = pathApiFor(platform);
   const projectRoot = pathApi.resolve(input.projectRoot);
   const env = input.env ?? {};
-  const mode = resolveRuntimeMode({ cliMode: input.mode, nodeEnv: env.NODE_ENV });
-  const homeDirectory = nonBlank(input.homeDirectory) ?? projectRoot;
-  const developmentRoot = pathApi.join(projectRoot, 'data');
-
-  let databaseDefault = pathApi.join(developmentRoot, 'app.db');
-  let storageDefault = pathApi.join(developmentRoot, 'images');
-  let configDefault = pathApi.join(developmentRoot, 'config');
-  let logDefault = pathApi.join(developmentRoot, 'logs');
-
-  if (mode === 'production') {
-    if (platform === 'win32') {
-      const localAppData = nonBlank(input.localAppData)
-        ?? nonBlank(env.LOCALAPPDATA)
-        ?? pathApi.join(homeDirectory, 'AppData', 'Local');
-      const productionRoot = pathApi.join(localAppData, 'Open Image Generator');
-      databaseDefault = pathApi.join(productionRoot, 'app.db');
-      storageDefault = pathApi.join(productionRoot, 'images');
-      configDefault = pathApi.join(productionRoot, 'config');
-      logDefault = pathApi.join(productionRoot, 'logs');
-    } else {
-      configDefault = pathApi.join(homeDirectory, '.config', 'open-image-generator');
-    }
-  }
+  // Validates the mode only: every web mode and platform shares one project
+  // `data/` folder so `npm run dev` and `npm run start` see the same database,
+  // images, credentials and logs. Desktop builds pass explicit overrides.
+  resolveRuntimeMode({ cliMode: input.mode, nodeEnv: env.NODE_ENV });
+  const dataRoot = pathApi.join(projectRoot, 'data');
+  const databaseDefault = pathApi.join(dataRoot, 'app.db');
+  const storageDefault = pathApi.join(dataRoot, 'images');
+  const configDefault = pathApi.join(dataRoot, 'config');
+  const logDefault = pathApi.join(dataRoot, 'logs');
 
   return {
     databasePath: parseSqliteDatabasePath(

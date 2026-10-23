@@ -28,6 +28,4 @@ export function resolveRuntimePaths(input: {
   mode?: string;
   platform?: NodeJS.Platform;
   env?: Record<string, string | undefined>;
-  homeDirectory?: string;
-  localAppData?: string;
 }): RuntimePaths;

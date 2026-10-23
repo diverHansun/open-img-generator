@@ -8,6 +8,7 @@ import { zenmuxModelSpecs } from '../providers/capabilities/zenmux';
 import { zhipuModelSpecs } from '../providers/capabilities/zhipu';
 import type { ProviderImageOutputSpec, ProviderModelSpec } from '../providers/model-spec';
 import type { ProviderId } from '../providers/types';
+import { hostMatchesRule } from '../storage/image-url-policy';
 
 const MAX_REMOTE_URL_LENGTH = 8 * 1024;
 
@@ -24,13 +25,6 @@ function modelSpec(provider: ProviderId, model: string): ProviderModelSpec<unkno
             : provider === 'zenmux' ? zenmuxModelSpecs
               : zhipuModelSpecs;
   return specs.get(model);
-}
-
-function hostMatches(hostname: string, rule: string): boolean {
-  const normalizedRule = rule.toLowerCase().replace(/\.$/, '');
-  if (!normalizedRule.startsWith('.')) return hostname === normalizedRule;
-  const root = normalizedRule.slice(1);
-  return hostname === root || hostname.endsWith(normalizedRule);
 }
 
 function parseAllowedRemoteUrl(rawUrl: string, output: ProviderImageOutputSpec): URL {
@@ -55,7 +49,7 @@ function parseAllowedRemoteUrl(rawUrl: string, output: ProviderImageOutputSpec):
   if (!hostname || hostname === 'localhost' || isIP(hostname) !== 0) {
     throw new RemoteImageUrlError('Remote image host is not allowed');
   }
-  if (!output.allowedRemoteHosts.some((rule) => hostMatches(hostname, rule))) {
+  if (!output.allowedRemoteHosts.some((rule) => hostMatchesRule(hostname, rule))) {
     throw new RemoteImageUrlError('Remote image host is not declared by the model');
   }
   return parsed;
@@ -86,4 +80,19 @@ export function acceptProviderRemoteImage(
       ? null
       : new Date(now + output.remoteTtlMs).toISOString(),
   };
+}
+
+/** How long a model's signed result URLs stay valid, when the provider documents it. */
+export function providerRemoteTtlMs(provider: ProviderId, model: string): number | undefined {
+  const output = modelSpec(provider, model)?.imageOutput;
+  return output && output.delivery !== 'inline' ? output.remoteTtlMs : undefined;
+}
+
+/** CDN host rules a model declares for its remote image output, if any. */
+export function providerRemoteHostRules(
+  provider: ProviderId,
+  model: string,
+): readonly string[] {
+  const output = modelSpec(provider, model)?.imageOutput;
+  return output && output.delivery !== 'inline' ? output.allowedRemoteHosts : [];
 }

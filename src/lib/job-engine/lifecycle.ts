@@ -27,6 +27,7 @@ import {
 } from '../db';
 import { StorageError, type StorageDiagnostic } from '../errors';
 import { acceptProviderRemoteImage, RemoteImageUrlError } from '../media-output/remote-url';
+import { requestRemoteImageLocalization } from './remote-localizer';
 import { logSafeEvent } from '../observability/safe-logger';
 import { getById } from '../providers';
 import type {
@@ -1845,6 +1846,8 @@ async function storeNextImage(
         hostname: accepted.hostname,
       });
     }
+    // Copy the bytes locally before the provider's signed URL expires.
+    requestRemoteImageLocalization();
     if (committed.completed) cleanupStagedResultSnapshot(claimed.resultSnapshot);
     return committed.completed ? 'completed' : 'advanced';
   }

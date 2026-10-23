@@ -37,6 +37,11 @@ export function isAuthorizedRequest(request: Request): boolean {
   }
 }
 
+/** The desktop shell generates a per-launch token that only its window holds. */
+export function isDesktopRuntime(): boolean {
+  return process.env.APP_DESKTOP_RUNTIME === '1';
+}
+
 export function getConfiguredAuthToken(): string | undefined {
   return configuredToken();
 }
