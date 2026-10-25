@@ -5,7 +5,7 @@
 ### Every image model. One local studio.
 
 Write one prompt, run it on several image models at once, and keep the results on your own machine.<br>
-Works with Qwen, Doubao, Zhipu, SiliconFlow, fal.ai and ZenMux.
+Works with OpenAI, Google AI Studio, xAI, OpenRouter, Qwen, Doubao, Zhipu, SiliconFlow, fal.ai and ZenMux.
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-111111)](LICENSE) ![Node](https://img.shields.io/badge/node-20%20%7C%2022%20%7C%2024-111111) ![Next.js](https://img.shields.io/badge/Next.js-111111?logo=nextdotjs&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-111111?logo=sqlite&logoColor=white) ![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
 
@@ -70,6 +70,12 @@ A provider is enabled when its key is set. Providers without a key are skipped w
 | Zhipu AI | `ZHIPU_API_KEY` |
 | Doubao (Volcengine Ark) | `ARK_API_KEY` |
 | Qwen (Alibaba DashScope) | `DASHSCOPE_API_KEY` |
+| OpenAI | `OPENAI_API_KEY` |
+| Google AI Studio (Gemini API) | `GEMINI_API_KEY` |
+| xAI | `XAI_API_KEY` |
+| OpenRouter | `OPENROUTER_API_KEY` |
+
+The web server also reads these keys from your shell environment. If you already export `OPENAI_API_KEY`, `GEMINI_API_KEY` or `OPENROUTER_API_KEY` for other tools, that provider is enabled here too. The desktop app ignores shell keys and uses only the keys you save in the app.
 
 [`.env.example`](.env.example) explains the optional settings: regional gateways, a local access token (`APP_AUTH_TOKEN`), image retention and storage paths.
 

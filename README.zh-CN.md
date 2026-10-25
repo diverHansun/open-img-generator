@@ -5,7 +5,7 @@
 ### 所有生图模型，一个本地工作台
 
 写一条提示词，同时交给多个生图模型，生成的图片都保存在你自己的电脑上。<br>
-支持通义 Qwen、豆包、智谱、SiliconFlow、fal.ai 和 ZenMux。
+支持 OpenAI、Google AI Studio、xAI、OpenRouter、通义 Qwen、豆包、智谱、SiliconFlow、fal.ai 和 ZenMux。
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-111111)](LICENSE) ![Node](https://img.shields.io/badge/node-20%20%7C%2022%20%7C%2024-111111) ![Next.js](https://img.shields.io/badge/Next.js-111111?logo=nextdotjs&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-111111?logo=sqlite&logoColor=white) ![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
 
@@ -70,6 +70,12 @@ npm run dev
 | 智谱 AI | `ZHIPU_API_KEY` |
 | 豆包（火山引擎 Ark） | `ARK_API_KEY` |
 | 通义 Qwen（阿里云百炼 DashScope） | `DASHSCOPE_API_KEY` |
+| OpenAI | `OPENAI_API_KEY` |
+| Google AI Studio（Gemini API） | `GEMINI_API_KEY` |
+| xAI | `XAI_API_KEY` |
+| OpenRouter | `OPENROUTER_API_KEY` |
+
+Web 服务也会读取 shell 环境变量里的 Key。如果你为其他工具设置过 `OPENAI_API_KEY`、`GEMINI_API_KEY` 或 `OPENROUTER_API_KEY`，对应的服务商在这里也会自动启用。桌面版不读取 shell 里的 Key，只使用在应用里保存的 Key。
 
 区域网关、本地访问令牌（`APP_AUTH_TOKEN`）、图片保留期限、存储路径等可选配置，在 [`.env.example`](.env.example) 的注释里有说明。
 
