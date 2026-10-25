@@ -8,6 +8,7 @@ import { doubaoCapabilities } from '../providers/capabilities/doubao';
 import { qwenCapabilities } from '../providers/capabilities/qwen';
 import { openaiCapabilities } from '../providers/capabilities/openai';
 import { xaiCapabilities } from '../providers/capabilities/xai';
+import { googleCapabilities } from '../providers/capabilities/google';
 import { providerMetadata } from './provider-metadata';
 
 export type ProviderCatalogEntry = {
@@ -30,6 +31,7 @@ const capabilitiesByProvider: Record<ProviderId, ProviderCapabilities[]> = {
   doubao: doubaoCapabilities,
   qwen: qwenCapabilities,
   openai: openaiCapabilities,
+  google: googleCapabilities,
   xai: xaiCapabilities,
 };
 

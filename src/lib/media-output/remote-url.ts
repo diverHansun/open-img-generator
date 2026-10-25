@@ -8,6 +8,7 @@ import { zenmuxModelSpecs } from '../providers/capabilities/zenmux';
 import { zhipuModelSpecs } from '../providers/capabilities/zhipu';
 import { openaiModelSpecs } from '../providers/capabilities/openai';
 import { xaiModelSpecs } from '../providers/capabilities/xai';
+import { googleModelSpecs } from '../providers/capabilities/google';
 import type { ProviderImageOutputSpec, ProviderModelSpec } from '../providers/model-spec';
 import type { ProviderId } from '../providers/types';
 import { hostMatchesRule } from '../storage/image-url-policy';
@@ -28,6 +29,7 @@ const MODEL_SPECS_BY_PROVIDER: Readonly<
   zenmux: zenmuxModelSpecs,
   zhipu: zhipuModelSpecs,
   openai: openaiModelSpecs,
+  google: googleModelSpecs,
   xai: xaiModelSpecs,
 };
 

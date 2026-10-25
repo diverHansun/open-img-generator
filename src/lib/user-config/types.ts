@@ -6,6 +6,7 @@ export type ProviderCredentialName =
   | 'ARK_API_KEY'
   | 'DASHSCOPE_API_KEY'
   | 'OPENAI_API_KEY'
+  | 'GEMINI_API_KEY'
   | 'XAI_API_KEY';
 
 export type StoredCredentials = Partial<Record<ProviderCredentialName, string>>;

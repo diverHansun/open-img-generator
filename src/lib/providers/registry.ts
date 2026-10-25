@@ -7,6 +7,7 @@ import { DoubaoProvider } from './adapters/doubao';
 import { QwenProvider } from './adapters/qwen';
 import { OpenAiProvider } from './adapters/openai';
 import { XaiProvider } from './adapters/xai';
+import { GoogleProvider } from './adapters/google';
 import { hasCredential } from '../user-config';
 
 const registry = new Map<ProviderId, ImageProvider>();
@@ -25,6 +26,7 @@ const providerOrder: ProviderId[] = [
   'doubao',
   'qwen',
   'openai',
+  'google',
   'xai',
 ];
 
@@ -53,6 +55,10 @@ const definitions: Partial<Record<ProviderId, ProviderDefinition>> = {
   openai: {
     isEnabled: () => hasCredential('OPENAI_API_KEY'),
     create: () => new OpenAiProvider(),
+  },
+  google: {
+    isEnabled: () => hasCredential('GEMINI_API_KEY'),
+    create: () => new GoogleProvider(),
   },
   xai: {
     isEnabled: () => hasCredential('XAI_API_KEY'),

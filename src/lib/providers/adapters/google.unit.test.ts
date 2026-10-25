@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { makeNormalizedRequest } from '../../../../tests/factories';
+import { GoogleProvider } from './google';
+
+describe('GoogleProvider', () => {
+  const originalFetch = global.fetch;
+  const originalKey = process.env.GEMINI_API_KEY;
+  let provider: GoogleProvider;
+
+  beforeEach(() => {
+    process.env.GEMINI_API_KEY = 'gemini-test';
+    provider = new GoogleProvider();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = originalKey;
+    vi.restoreAllMocks();
+  });
+
+  function mockJson(status: number, payload: unknown) {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: status >= 200 && status < 300,
+      status,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => payload,
+      text: async () => JSON.stringify(payload),
+    } as unknown as Response);
+  }
+
+  const imageResponse = {
+    candidates: [
+      {
+        content: {
+          parts: [
+            { text: 'Here is your image' },
+            { inlineData: { mimeType: 'image/png', data: 'aW1n' } },
+          ],
+        },
+        finishReason: 'STOP',
+      },
+    ],
+  };
+
+  it('calls generateContent with the API key header and image config', async () => {
+    mockJson(200, imageResponse);
+
+    const result = await provider.submit(
+      makeNormalizedRequest({ aspectRatio: '21:9', providerOptions: { imageSize: '2K' } }),
+      'gemini-nano-banana-2.1',
+    );
+
+    expect(result).toMatchObject({
+      kind: 'sync',
+      images: [{ source: 'inline', url: 'data:image/png;base64,aW1n' }],
+    });
+    const [url, init] = vi.mocked(global.fetch).mock.calls[0]!;
+    expect(String(url)).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-2.1:generateContent',
+    );
+    expect((init!.headers as Record<string, string>)['x-goog-api-key']).toBe('gemini-test');
+    expect(JSON.parse(init!.body as string).generationConfig.imageConfig).toEqual({
+      aspectRatio: '21:9',
+      imageSize: '2K',
+    });
+  });
+
+  it('defaults to 1:1 at 1K and ignores sizes the model does not support', async () => {
+    mockJson(200, imageResponse);
+    await provider.submit(
+      makeNormalizedRequest({ providerOptions: { imageSize: '4K' } }),
+      'gemini-3.1-flash-lite-image',
+    );
+    const [, init] = vi.mocked(global.fetch).mock.calls[0]!;
+    expect(JSON.parse(init!.body as string).generationConfig.imageConfig).toEqual({
+      aspectRatio: '1:1',
+      imageSize: '1K',
+    });
+  });
+
+  it('declares the four current Nano Banana models', () => {
+    expect([...provider.capabilities.keys()]).toEqual([
+      'gemini-nano-banana-2.1',
+      'gemini-3.1-flash-image',
+      'gemini-3-pro-image',
+      'gemini-3.1-flash-lite-image',
+    ]);
+    expect(provider.capabilities.get('gemini-3-pro-image')?.supportedAspectRatios)
+      .not.toContain('8:1');
+  });
+
+  it('reports a safety block as a content-policy failure', async () => {
+    mockJson(200, { promptFeedback: { blockReason: 'PROHIBITED_CONTENT' } });
+    const result = await provider.submit(makeNormalizedRequest(), 'gemini-3-pro-image');
+    expect(result).toMatchObject({
+      kind: 'failed',
+      error: {
+        retryable: false,
+        diagnostic: {
+          providerId: 'google',
+          category: 'content_policy',
+          providerCode: 'PROHIBITED_CONTENT',
+        },
+      },
+    });
+  });
+
+  it('reports an empty, unblocked response as no_result', async () => {
+    mockJson(200, { candidates: [{ content: { parts: [{ text: 'no image' }] } }] });
+    const result = await provider.submit(makeNormalizedRequest(), 'gemini-3.1-flash-image');
+    expect(result).toMatchObject({
+      kind: 'failed',
+      error: { diagnostic: { providerId: 'google', category: 'no_result' } },
+    });
+  });
+
+  it('prefers a detailed error reason over the canonical status', async () => {
+    mockJson(400, {
+      error: {
+        code: 400,
+        message: 'API key not valid.',
+        status: 'INVALID_ARGUMENT',
+        details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_INVALID' }],
+      },
+    });
+    const result = await provider.submit(makeNormalizedRequest(), 'gemini-3.1-flash-image');
+    expect(result).toMatchObject({
+      kind: 'failed',
+      error: {
+        message: 'API key not valid.',
+        diagnostic: {
+          providerId: 'google',
+          category: 'authentication',
+          providerCode: 'API_KEY_INVALID',
+        },
+      },
+    });
+  });
+
+  it('maps quota exhaustion to rate limiting', async () => {
+    mockJson(429, { error: { code: 429, message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } });
+    const result = await provider.submit(makeNormalizedRequest(), 'gemini-3.1-flash-image');
+    expect(result).toMatchObject({
+      kind: 'failed',
+      error: { code: 'RATE_LIMITED', diagnostic: { category: 'rate_limited' } },
+    });
+  });
+});

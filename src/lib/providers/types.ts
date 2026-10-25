@@ -14,6 +14,7 @@ export const PROVIDER_IDS = [
   'doubao',
   'qwen',
   'openai',
+  'google',
   'xai',
 ] as const;
 

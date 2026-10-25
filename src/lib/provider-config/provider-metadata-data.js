@@ -47,6 +47,12 @@ export const providerMetadataData = [
     keyApplyUrl: 'https://platform.openai.com/api-keys',
   },
   {
+    providerId: 'google',
+    displayName: 'Google AI Studio',
+    credentialName: 'GEMINI_API_KEY',
+    keyApplyUrl: 'https://aistudio.google.com/apikey',
+  },
+  {
     providerId: 'xai',
     displayName: 'xAI',
     credentialName: 'XAI_API_KEY',

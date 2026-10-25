@@ -197,6 +197,33 @@ function classifyOpenAi(code: string): ClassifiedCode | undefined {
   return undefined;
 }
 
+function classifyGoogle(code: string): ClassifiedCode | undefined {
+  if (isOneOf(code, ['UNAUTHENTICATED', 'API_KEY_INVALID'])) {
+    return classified('authentication', code);
+  }
+  if (isOneOf(code, ['PERMISSION_DENIED', 'FAILED_PRECONDITION'])) {
+    return classified('billing_or_access', code);
+  }
+  if (code === 'NOT_FOUND') return classified('model_or_endpoint', code);
+  if (code === 'INVALID_ARGUMENT') return classified('input_invalid', code);
+  if (code === 'RESOURCE_EXHAUSTED') return classified('rate_limited', code);
+  if (isOneOf(code, ['UNAVAILABLE', 'INTERNAL', 'DEADLINE_EXCEEDED'])) {
+    return classified('provider_unavailable', code);
+  }
+  // Prompt/candidate block reasons returned with an otherwise successful body.
+  if (isOneOf(code, [
+    'SAFETY',
+    'IMAGE_SAFETY',
+    'PROHIBITED_CONTENT',
+    'IMAGE_PROHIBITED_CONTENT',
+    'BLOCKLIST',
+    'SPII',
+  ])) {
+    return classified('content_policy', code);
+  }
+  return undefined;
+}
+
 function classifyProviderCode(
   providerId: ProviderId,
   providerCode: string,
@@ -214,6 +241,8 @@ function classifyProviderCode(
       return classifyDoubao(providerCode);
     case 'openai':
       return classifyOpenAi(providerCode);
+    case 'google':
+      return classifyGoogle(providerCode);
     case 'siliconflow':
     case 'xai':
       return undefined;
