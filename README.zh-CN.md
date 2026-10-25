@@ -71,13 +71,17 @@ npm run dev
 | 豆包（火山引擎 Ark） | `ARK_API_KEY` |
 | 通义 Qwen（阿里云百炼 DashScope） | `DASHSCOPE_API_KEY` |
 | OpenAI | `OPENAI_API_KEY` |
-| Google AI Studio（Gemini API） | `GEMINI_API_KEY` |
+| Google AI Studio（Gemini API） | `GOOGLE_AI_STUDIO_API_KEY` / `GEMINI_API_KEY` |
 | xAI | `XAI_API_KEY` |
 | OpenRouter | `OPENROUTER_API_KEY` |
 
 Web 服务也会读取 shell 环境变量里的 Key。如果你为其他工具设置过 `OPENAI_API_KEY`、`GEMINI_API_KEY` 或 `OPENROUTER_API_KEY`，对应的服务商在这里也会自动启用。桌面版不读取 shell 里的 Key，只使用在应用里保存的 Key。
 
 区域网关、本地访问令牌（`APP_AUTH_TOKEN`）、图片保留期限、存储路径等可选配置，在 [`.env.example`](.env.example) 的注释里有说明。
+
+服务端的 provider 请求和图片下载依次采用 `OUTBOUND_PROXY`、shell 的 `HTTPS_PROXY` / `HTTP_PROXY`、macOS 或 Windows 系统 HTTP(S) 代理。本机回环地址始终直连，保留系统的 CIDR、通配符及 `<local>` 绕过规则；系统代理也支持额外的 `NO_PROXY`。设置 `OUTBOUND_PROXY=off` 可强制直连。修改网络设置后请重启服务。暂不支持 PAC 和仅 SOCKS 的配置；Linux 使用环境变量。
+
+真实验收 xAI 和 Google：在 `.env` 或 `.env.local` 填写密钥，先执行 `npm run build`，再执行 `npm run test:live:providers`。这会产生实际 API 费用，每个 provider 生成一张图片，检查数据库、解码磁盘图片并比对预览和下载的字节。独立的验收数据、图片和报告保存在 `data/provider-acceptance/`；常规测试不会调用付费 API。Google 两个密钥变量同时设置时，`GEMINI_API_KEY` 优先。
 
 ## 功能
 

@@ -13,8 +13,11 @@ function loadUserCredentials(): StoredCredentials {
 }
 
 export function resolveCredential(name: ProviderCredentialName): string | undefined {
-  const envValue = process.env[name];
-  if (envValue) return envValue;
+  if (process.env.APP_DESKTOP_RUNTIME !== '1') {
+    const envValue = process.env[name] ||
+      (name === 'GEMINI_API_KEY' ? process.env.GOOGLE_AI_STUDIO_API_KEY : undefined);
+    if (envValue) return envValue;
+  }
   return loadUserCredentials()[name];
 }
 

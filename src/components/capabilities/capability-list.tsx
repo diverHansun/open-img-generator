@@ -30,6 +30,9 @@ export function CapabilityList({ capability }: { capability: ProviderCapabilitie
     capability.supportedAspectRatios.length > 0
       ? [t('capabilities.aspectRatios'), join(capability.supportedAspectRatios)]
       : null,
+    capability.supportedQualities && capability.supportedQualities.length > 0
+      ? [t('capabilities.qualities'), join(capability.supportedQualities)]
+      : null,
     [t('capabilities.negativePrompt'), supportLabel(capability.supportsNegativePrompt)],
     [t('capabilities.seed'), supportLabel(capability.supportsSeed)],
   ].filter((row): row is string[] => row !== null);

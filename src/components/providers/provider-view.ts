@@ -44,6 +44,10 @@ const PROVIDER_LOGOS: Readonly<Record<string, string>> = {
   zhipu: '/assets/providers/zhipu.svg',
   doubao: '/assets/providers/doubao.svg',
   qwen: '/assets/providers/qwen.svg',
+  openai: '/assets/providers/openai.svg',
+  google: '/assets/providers/google.svg',
+  xai: '/assets/providers/xai.svg',
+  openrouter: '/assets/providers/openrouter.svg',
 };
 
 /** Brand logo bundled under public/assets/providers, if one exists. */

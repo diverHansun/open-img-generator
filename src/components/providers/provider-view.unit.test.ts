@@ -56,6 +56,7 @@ describe('provider view helpers', () => {
   it('resolves bundled logos by exact provider id and falls back otherwise', () => {
     expect(getProviderLogoSrc('qwen')).toBe('/assets/providers/qwen.svg');
     expect(getProviderLogoSrc('fal')).toBe('/assets/providers/fal.svg');
+    expect(getProviderLogoSrc('openrouter')).toBe('/assets/providers/openrouter.svg');
     expect(getProviderLogoSrc('unknown')).toBeUndefined();
   });
 });

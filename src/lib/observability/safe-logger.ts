@@ -53,7 +53,8 @@ export type SafeEventInput =
   | { event: 'media.remote_redirect_served'; imageId: string; provider: string; hostname: string; route: 'preview' | 'download' }
   | { event: 'media.remote_localized'; imageId: string; provider: string }
   | { event: 'media.remote_localize_failed'; imageId: string; provider: string; code: string; hostname?: string }
-  | { event: 'worker.tick_failed'; code: string };
+  | { event: 'worker.tick_failed'; code: string }
+  | { event: 'network.proxy_configured'; source: 'override' | 'env' | 'system' | 'disabled' | 'none'; hostname?: string; port?: number };
 
 const EVENT_LEVELS: Record<SafeEventInput['event'], SafeLevel> = {
   'storage.ownership_claimed': 'info',
@@ -71,6 +72,7 @@ const EVENT_LEVELS: Record<SafeEventInput['event'], SafeLevel> = {
   'media.remote_localized': 'info',
   'media.remote_localize_failed': 'warn',
   'worker.tick_failed': 'error',
+  'network.proxy_configured': 'info',
 };
 
 const SAFE_EVENT_TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -78,7 +80,7 @@ const SAFE_EVENT_ENUM = new Set([
   'mismatch', 'invalid_marker', 'unsafe_adoption', 'ownership', 'locked',
   'image', 'video', 'staging', 'orphan', 'retention', 'provider_poll',
   'metadata_restore', 'restored', 'unavailable', 'conflict', 'failed',
-  'preview', 'download',
+  'preview', 'download', 'override', 'env', 'system', 'disabled', 'none',
 ]);
 const SAFE_PROVIDER = new Set<string>([...PROVIDER_IDS, 'local']);
 
@@ -90,7 +92,7 @@ function safeEventString(key: string, value: string): string | undefined {
   if (key === 'hostname') {
     return /^(?=.{1,253}$)[A-Za-z0-9.-]+$/.test(value) ? value.toLowerCase() : undefined;
   }
-  if (key === 'reason' || key === 'mediaKind' || key === 'method' || key === 'outcome' || key === 'route') {
+  if (key === 'reason' || key === 'mediaKind' || key === 'method' || key === 'outcome' || key === 'route' || key === 'source') {
     return SAFE_EVENT_ENUM.has(value) ? value : undefined;
   }
   if (key === 'code') return /^[A-Z][A-Z0-9_]{0,63}$/.test(value) ? value : undefined;

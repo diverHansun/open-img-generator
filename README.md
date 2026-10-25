@@ -71,13 +71,17 @@ A provider is enabled when its key is set. Providers without a key are skipped w
 | Doubao (Volcengine Ark) | `ARK_API_KEY` |
 | Qwen (Alibaba DashScope) | `DASHSCOPE_API_KEY` |
 | OpenAI | `OPENAI_API_KEY` |
-| Google AI Studio (Gemini API) | `GEMINI_API_KEY` |
+| Google AI Studio (Gemini API) | `GOOGLE_AI_STUDIO_API_KEY` / `GEMINI_API_KEY` |
 | xAI | `XAI_API_KEY` |
 | OpenRouter | `OPENROUTER_API_KEY` |
 
 The web server also reads these keys from your shell environment. If you already export `OPENAI_API_KEY`, `GEMINI_API_KEY` or `OPENROUTER_API_KEY` for other tools, that provider is enabled here too. The desktop app ignores shell keys and uses only the keys you save in the app.
 
 [`.env.example`](.env.example) explains the optional settings: regional gateways, a local access token (`APP_AUTH_TOKEN`), image retention and storage paths.
+
+Server-side provider requests and image downloads follow `OUTBOUND_PROXY`, then shell `HTTPS_PROXY` / `HTTP_PROXY`, then the macOS or Windows system HTTP(S) proxy. Loopback addresses always connect directly; system CIDR, wildcard and `<local>` bypass rules are preserved. `NO_PROXY` also works with a system proxy. Use `OUTBOUND_PROXY=off` to connect directly. Restart the server after changing proxy settings. PAC and SOCKS-only configurations are not supported; Linux uses environment variables.
+
+To run billable live acceptance for xAI and Google, set their keys in `.env` or `.env.local`, run `npm run build`, then `npm run test:live:providers`. It generates one image per provider, checks database records, decodes disk images, and compares preview/download bytes. Isolated data, images and the report remain under `data/provider-acceptance/`; normal tests never call paid APIs. If both Google key names are set, `GEMINI_API_KEY` takes precedence.
 
 ## Features
 
