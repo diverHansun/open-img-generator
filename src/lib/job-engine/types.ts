@@ -23,6 +23,7 @@ export type SubmitGenerationParams = {
   count?: number | null;
   negativePrompt?: string | null;
   seed?: number | null;
+  quality?: string | null;
   referenceImages?: string[] | null;
   providerOptions?: Record<string, unknown> | null;
 };

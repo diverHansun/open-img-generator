@@ -40,4 +40,16 @@ export const providerMetadataData = [
     credentialName: 'DASHSCOPE_API_KEY',
     keyApplyUrl: 'https://bailian.console.aliyun.com/?tab=model#/api-key',
   },
+  {
+    providerId: 'openai',
+    displayName: 'OpenAI',
+    credentialName: 'OPENAI_API_KEY',
+    keyApplyUrl: 'https://platform.openai.com/api-keys',
+  },
+  {
+    providerId: 'xai',
+    displayName: 'xAI',
+    credentialName: 'XAI_API_KEY',
+    keyApplyUrl: 'https://console.x.ai/',
+  },
 ];

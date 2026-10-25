@@ -25,6 +25,8 @@ const KNOWN_KEYS = new Set<ProviderCredentialName>([
   'ZHIPU_API_KEY',
   'ARK_API_KEY',
   'DASHSCOPE_API_KEY',
+  'OPENAI_API_KEY',
+  'XAI_API_KEY',
 ]);
 
 // Ignore the retired provider key when loading existing encrypted stores so

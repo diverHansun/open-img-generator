@@ -1,0 +1,128 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { makeNormalizedRequest } from '../../../../tests/factories';
+import { SYNC_IMAGE_GENERATION_TIMEOUT_MS } from '../timeout-policy';
+import { OpenAiProvider } from './openai';
+
+describe('OpenAiProvider', () => {
+  const originalFetch = global.fetch;
+  const originalKey = process.env.OPENAI_API_KEY;
+  let provider: OpenAiProvider;
+
+  beforeEach(() => {
+    process.env.OPENAI_API_KEY = 'sk-test';
+    provider = new OpenAiProvider();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = originalKey;
+    vi.restoreAllMocks();
+  });
+
+  function mockJson(status: number, payload: unknown, headers: Record<string, string> = {}) {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: status >= 200 && status < 300,
+      status,
+      headers: new Headers({ 'content-type': 'application/json', ...headers }),
+      json: async () => payload,
+      text: async () => JSON.stringify(payload),
+    } as unknown as Response);
+  }
+
+  function sentRequest(): { url: string; init: RequestInit; body: Record<string, unknown> } {
+    const [url, init] = vi.mocked(global.fetch).mock.calls[0]!;
+    return { url: String(url), init: init!, body: JSON.parse(init!.body as string) };
+  }
+
+  it('declares both GPT Image 2.5 models with every quality tier', () => {
+    for (const model of ['gpt-image-2.5-sunburst', 'gpt-image-2.5-flare']) {
+      expect(provider.capabilities.get(model)?.supportedQualities).toEqual([
+        'auto', 'low', 'medium', 'high', 'xhigh', 'max',
+      ]);
+    }
+  });
+
+  it('posts to the official endpoint with size, count and quality', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(new AbortController().signal);
+    mockJson(200, { output_format: 'png', data: [{ b64_json: 'aGVsbG8=' }] });
+
+    const result = await provider.submit(
+      makeNormalizedRequest({ aspectRatio: '16:9', count: 2, quality: 'xhigh' }),
+      'gpt-image-2.5-sunburst',
+    );
+
+    expect(result).toMatchObject({
+      kind: 'sync',
+      images: [{ source: 'inline', url: 'data:image/png;base64,aGVsbG8=' }],
+    });
+    const { url, init, body } = sentRequest();
+    expect(url).toBe('https://api.openai.com/v1/images/generations');
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer sk-test');
+    expect(body).toEqual({
+      model: 'gpt-image-2.5-sunburst',
+      prompt: expect.any(String),
+      n: 2,
+      size: '1536x864',
+      quality: 'xhigh',
+    });
+    expect(timeout).toHaveBeenCalledWith(SYNC_IMAGE_GENERATION_TIMEOUT_MS);
+  });
+
+  it('omits quality when none was chosen and filters provider options', async () => {
+    mockJson(200, { data: [{ b64_json: 'aGk=' }] });
+
+    await provider.submit(
+      makeNormalizedRequest({
+        providerOptions: { output_format: 'webp', style: 'vivid' },
+      }),
+      'gpt-image-2.5-flare',
+    );
+
+    const { body } = sentRequest();
+    expect(body).not.toHaveProperty('quality');
+    expect(body).not.toHaveProperty('style');
+    expect(body.output_format).toBe('webp');
+    expect(body.size).toBe('1024x1024');
+  });
+
+  it('fails with no_result when the response has no images', async () => {
+    mockJson(200, { data: [] });
+    const result = await provider.submit(makeNormalizedRequest(), 'gpt-image-2.5-flare');
+    expect(result).toMatchObject({
+      kind: 'failed',
+      error: { diagnostic: { providerId: 'openai', category: 'no_result' } },
+    });
+  });
+
+  it('classifies documented error codes and keeps the request id', async () => {
+    mockJson(
+      400,
+      { error: { message: 'blocked', code: 'moderation_blocked', type: 'image_generation_user_error' } },
+      { 'x-request-id': 'req_123' },
+    );
+    const result = await provider.submit(makeNormalizedRequest(), 'gpt-image-2.5-sunburst');
+    expect(result).toMatchObject({
+      kind: 'failed',
+      error: {
+        code: 'INVALID_REQUEST',
+        message: 'blocked',
+        diagnostic: {
+          providerId: 'openai',
+          category: 'content_policy',
+          providerCode: 'moderation_blocked',
+          providerRequestId: 'req_123',
+        },
+      },
+    });
+  });
+
+  it('rejects unknown models before any request', async () => {
+    global.fetch = vi.fn();
+    const result = await provider.submit(makeNormalizedRequest(), 'dall-e-3');
+    expect(result.kind).toBe('failed');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+});

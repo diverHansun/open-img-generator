@@ -4,7 +4,9 @@ export type ProviderCredentialName =
   | 'SILICONFLOW_API_KEY'
   | 'ZHIPU_API_KEY'
   | 'ARK_API_KEY'
-  | 'DASHSCOPE_API_KEY';
+  | 'DASHSCOPE_API_KEY'
+  | 'OPENAI_API_KEY'
+  | 'XAI_API_KEY';
 
 export type StoredCredentials = Partial<Record<ProviderCredentialName, string>>;
 

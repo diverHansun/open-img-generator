@@ -116,6 +116,43 @@ describe('validator', () => {
     ).toThrow('Negative prompt not supported by every selected target');
   });
 
+  it('accepts a quality shared by every selected target', () => {
+    process.env.OPENAI_API_KEY = 'test-openai-key';
+    process.env.XAI_API_KEY = 'test-xai-key';
+    expect(() =>
+      validate(
+        makeParams({
+          targets: [
+            { provider: 'openai', model: 'gpt-image-2.5-sunburst' },
+            { provider: 'xai', model: 'grok-imagine-image-2.0' },
+          ],
+          quality: 'medium',
+        }),
+        { db },
+      ),
+    ).not.toThrow();
+  });
+
+  it('rejects a quality any selected target does not declare', () => {
+    process.env.OPENAI_API_KEY = 'test-openai-key';
+    process.env.XAI_API_KEY = 'test-xai-key';
+    expect(() =>
+      validate(
+        makeParams({
+          targets: [
+            { provider: 'openai', model: 'gpt-image-2.5-sunburst' },
+            { provider: 'xai', model: 'grok-imagine-image-2.0' },
+          ],
+          quality: 'max',
+        }),
+        { db },
+      ),
+    ).toThrow('Unsupported quality: max');
+    expect(() => validate(makeParams({ quality: 'high' }), { db })).toThrow(
+      'Unsupported quality: high',
+    );
+  });
+
   it('rejects an aspect ratio not supported by every selected target', () => {
     expect(() =>
       validate(

@@ -28,6 +28,7 @@ export type ProviderCapabilities = {
   supportedAspectRatios: string[];
   supportsNegativePrompt: boolean;
   supportsSeed: boolean;
+  supportedQualities?: string[];
   protocol: 'sync' | 'async';
   defaultSize: string;
   mediaKind?: 'image' | 'video';
@@ -81,6 +82,7 @@ export type SubmitGenerationPayload = {
   count?: number | null;
   negativePrompt?: string | null;
   seed?: number | null;
+  quality?: string | null;
   referenceImages?: string[] | null;
   providerOptions?: Record<string, unknown> | null;
 };

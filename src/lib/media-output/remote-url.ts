@@ -6,6 +6,8 @@ import { qwenModelSpecs } from '../providers/capabilities/qwen';
 import { siliconflowModelSpecs } from '../providers/capabilities/siliconflow';
 import { zenmuxModelSpecs } from '../providers/capabilities/zenmux';
 import { zhipuModelSpecs } from '../providers/capabilities/zhipu';
+import { openaiModelSpecs } from '../providers/capabilities/openai';
+import { xaiModelSpecs } from '../providers/capabilities/xai';
 import type { ProviderImageOutputSpec, ProviderModelSpec } from '../providers/model-spec';
 import type { ProviderId } from '../providers/types';
 import { hostMatchesRule } from '../storage/image-url-policy';
@@ -25,6 +27,8 @@ const MODEL_SPECS_BY_PROVIDER: Readonly<
   siliconflow: siliconflowModelSpecs,
   zenmux: zenmuxModelSpecs,
   zhipu: zhipuModelSpecs,
+  openai: openaiModelSpecs,
+  xai: xaiModelSpecs,
 };
 
 function modelSpec(provider: ProviderId, model: string): ProviderModelSpec<unknown> | undefined {

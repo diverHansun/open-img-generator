@@ -13,6 +13,8 @@ export const PROVIDER_IDS = [
   'zhipu',
   'doubao',
   'qwen',
+  'openai',
+  'xai',
 ] as const;
 
 export type ProviderId = (typeof PROVIDER_IDS)[number];
@@ -28,6 +30,8 @@ export type NormalizedRequest = {
   count?: number;
   negativePrompt?: string;
   seed?: number;
+  /** One of the target model's `supportedQualities`. */
+  quality?: string;
   referenceImages?: string[];
   providerOptions?: Record<string, unknown>;
 };
@@ -119,6 +123,8 @@ export type ProviderCapabilities = {
   supportedAspectRatios: string[];
   supportsNegativePrompt: boolean;
   supportsSeed: boolean;
+  /** Quality tiers accepted by the model, in display order. Absent = none. */
+  supportedQualities?: string[];
   protocol: 'sync' | 'async';
   defaultSize: string;
   mediaKind?: 'image' | 'video';

@@ -49,6 +49,12 @@ export function validate(
   ) {
     throw new ValidationError('Width and height must be positive integers');
   }
+  if (
+    params.quality != null &&
+    (typeof params.quality !== 'string' || params.quality.length === 0)
+  ) {
+    throw new ValidationError('Quality must be a non-empty string');
+  }
   if (params.negativePrompt != null && typeof params.negativePrompt !== 'string') {
     throw new ValidationError('Negative prompt must be a string');
   }
@@ -106,6 +112,12 @@ export function validate(
     }
     if (params.seed != null && !capabilities.supportsSeed) {
       throw new ValidationError('Seed not supported by every selected target');
+    }
+    if (
+      params.quality != null &&
+      !(capabilities.supportedQualities ?? []).includes(params.quality)
+    ) {
+      throw new ValidationError(`Unsupported quality: ${params.quality}`);
     }
   }
 

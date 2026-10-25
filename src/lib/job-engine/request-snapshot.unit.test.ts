@@ -29,6 +29,14 @@ describe('generation request snapshots', () => {
     });
   });
 
+  it('keeps the requested quality tier', () => {
+    const snapshot = createRequestSnapshot({ prompt: 'A cat', quality: 'xhigh' });
+    expect(parseRequestSnapshot(snapshot, REQUEST_SNAPSHOT_VERSION)).toEqual({
+      prompt: 'A cat',
+      quality: 'xhigh',
+    });
+  });
+
   it('rejects an unknown snapshot version or unsafe values', () => {
     const snapshot = createRequestSnapshot({ prompt: 'A cat' });
     expect(() => parseRequestSnapshot(snapshot, 999)).toThrow('snapshot');

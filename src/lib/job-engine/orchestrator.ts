@@ -79,6 +79,7 @@ function buildNormalizedRequest(
     count: params.count ?? undefined,
     negativePrompt: params.negativePrompt ?? undefined,
     seed: capabilities.supportsSeed ? params.seed ?? undefined : undefined,
+    quality: params.quality ?? undefined,
     referenceImages: params.referenceImages ?? undefined,
     providerOptions: params.providerOptions ?? undefined,
   };

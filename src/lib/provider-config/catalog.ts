@@ -6,6 +6,8 @@ import { siliconflowCapabilities } from '../providers/capabilities/siliconflow';
 import { zhipuCapabilities } from '../providers/capabilities/zhipu';
 import { doubaoCapabilities } from '../providers/capabilities/doubao';
 import { qwenCapabilities } from '../providers/capabilities/qwen';
+import { openaiCapabilities } from '../providers/capabilities/openai';
+import { xaiCapabilities } from '../providers/capabilities/xai';
 import { providerMetadata } from './provider-metadata';
 
 export type ProviderCatalogEntry = {
@@ -27,6 +29,8 @@ const capabilitiesByProvider: Record<ProviderId, ProviderCapabilities[]> = {
   zhipu: zhipuCapabilities,
   doubao: doubaoCapabilities,
   qwen: qwenCapabilities,
+  openai: openaiCapabilities,
+  xai: xaiCapabilities,
 };
 
 export const providerCatalog: readonly ProviderCatalogEntry[] =

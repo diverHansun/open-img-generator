@@ -25,6 +25,7 @@ const SNAPSHOT_FIELDS = new Set<keyof NormalizedRequest>([
   'count',
   'negativePrompt',
   'seed',
+  'quality',
   'referenceImages',
   'providerOptions',
 ]);
@@ -136,6 +137,8 @@ function normalizeRequest(value: unknown): NormalizedRequest {
   if (negativePrompt !== undefined) request.negativePrompt = negativePrompt;
   const seed = optionalInteger(record.seed);
   if (seed !== undefined) request.seed = seed;
+  const quality = optionalString(record.quality);
+  if (quality !== undefined) request.quality = quality;
   if (record.referenceImages !== undefined) {
     if (
       !Array.isArray(record.referenceImages) ||

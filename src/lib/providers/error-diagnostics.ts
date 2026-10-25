@@ -184,6 +184,19 @@ function classifyDoubao(code: string): ClassifiedCode | undefined {
   return undefined;
 }
 
+function classifyOpenAi(code: string): ClassifiedCode | undefined {
+  if (code === 'invalid_api_key') return classified('authentication', code);
+  if (isOneOf(code, ['insufficient_quota', 'billing_hard_limit_reached'])) {
+    return classified('billing_or_access', code);
+  }
+  if (code === 'model_not_found') return classified('model_or_endpoint', code);
+  if (isOneOf(code, ['moderation_blocked', 'content_policy_violation'])) {
+    return classified('content_policy', code);
+  }
+  if (code === 'rate_limit_exceeded') return classified('rate_limited', code);
+  return undefined;
+}
+
 function classifyProviderCode(
   providerId: ProviderId,
   providerCode: string,
@@ -199,7 +212,10 @@ function classifyProviderCode(
       return classifyZhipu(providerCode);
     case 'doubao':
       return classifyDoubao(providerCode);
+    case 'openai':
+      return classifyOpenAi(providerCode);
     case 'siliconflow':
+    case 'xai':
       return undefined;
   }
 }

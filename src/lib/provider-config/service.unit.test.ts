@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createTestDb, type TestDb } from '../../../tests/helpers/db';
+import { PROVIDER_IDS } from '../providers/types';
 import {
   CredentialManagedByEnvironmentError,
   ConfigurationUnavailableError,
@@ -44,7 +45,7 @@ describe('provider configuration service', () => {
   it('returns a fixed, safe catalog even before any provider is configured', () => {
     const configurations = listProviderConfigurations(testDb.db);
 
-    expect(configurations).toHaveLength(6);
+    expect(configurations).toHaveLength(PROVIDER_IDS.length);
     expect(configurations.map((configuration) => configuration.providerId)).toEqual(
       providerCatalog.map((entry) => entry.providerId),
     );

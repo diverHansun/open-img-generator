@@ -5,6 +5,8 @@ import { SiliconFlowProvider } from './adapters/siliconflow';
 import { ZhipuProvider } from './adapters/zhipu';
 import { DoubaoProvider } from './adapters/doubao';
 import { QwenProvider } from './adapters/qwen';
+import { OpenAiProvider } from './adapters/openai';
+import { XaiProvider } from './adapters/xai';
 import { hasCredential } from '../user-config';
 
 const registry = new Map<ProviderId, ImageProvider>();
@@ -22,6 +24,8 @@ const providerOrder: ProviderId[] = [
   'zhipu',
   'doubao',
   'qwen',
+  'openai',
+  'xai',
 ];
 
 const definitions: Partial<Record<ProviderId, ProviderDefinition>> = {
@@ -45,6 +49,14 @@ const definitions: Partial<Record<ProviderId, ProviderDefinition>> = {
   qwen: {
     isEnabled: () => hasCredential('DASHSCOPE_API_KEY'),
     create: () => new QwenProvider(),
+  },
+  openai: {
+    isEnabled: () => hasCredential('OPENAI_API_KEY'),
+    create: () => new OpenAiProvider(),
+  },
+  xai: {
+    isEnabled: () => hasCredential('XAI_API_KEY'),
+    create: () => new XaiProvider(),
   },
 };
 
