@@ -9,6 +9,7 @@ import { qwenCapabilities } from '../providers/capabilities/qwen';
 import { openaiCapabilities } from '../providers/capabilities/openai';
 import { xaiCapabilities } from '../providers/capabilities/xai';
 import { googleCapabilities } from '../providers/capabilities/google';
+import { openrouterCapabilities } from '../providers/capabilities/openrouter';
 import { providerMetadata } from './provider-metadata';
 
 export type ProviderCatalogEntry = {
@@ -33,6 +34,7 @@ const capabilitiesByProvider: Record<ProviderId, ProviderCapabilities[]> = {
   openai: openaiCapabilities,
   google: googleCapabilities,
   xai: xaiCapabilities,
+  openrouter: openrouterCapabilities,
 };
 
 export const providerCatalog: readonly ProviderCatalogEntry[] =

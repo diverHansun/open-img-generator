@@ -28,6 +28,7 @@ const KNOWN_KEYS = new Set<ProviderCredentialName>([
   'OPENAI_API_KEY',
   'GEMINI_API_KEY',
   'XAI_API_KEY',
+  'OPENROUTER_API_KEY',
 ]);
 
 // Ignore the retired provider key when loading existing encrypted stores so

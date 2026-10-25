@@ -58,4 +58,10 @@ export const providerMetadataData = [
     credentialName: 'XAI_API_KEY',
     keyApplyUrl: 'https://console.x.ai/',
   },
+  {
+    providerId: 'openrouter',
+    displayName: 'OpenRouter',
+    credentialName: 'OPENROUTER_API_KEY',
+    keyApplyUrl: 'https://openrouter.ai/settings/keys',
+  },
 ];

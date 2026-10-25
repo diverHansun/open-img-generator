@@ -16,6 +16,7 @@ export const PROVIDER_IDS = [
   'openai',
   'google',
   'xai',
+  'openrouter',
 ] as const;
 
 export type ProviderId = (typeof PROVIDER_IDS)[number];

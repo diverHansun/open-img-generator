@@ -243,6 +243,10 @@ function classifyProviderCode(
       return classifyOpenAi(providerCode);
     case 'google':
       return classifyGoogle(providerCode);
+    case 'openrouter':
+      return providerCode === 'moderation_flagged'
+        ? classified('content_policy', providerCode)
+        : undefined;
     case 'siliconflow':
     case 'xai':
       return undefined;

@@ -9,6 +9,7 @@ import { zhipuModelSpecs } from '../providers/capabilities/zhipu';
 import { openaiModelSpecs } from '../providers/capabilities/openai';
 import { xaiModelSpecs } from '../providers/capabilities/xai';
 import { googleModelSpecs } from '../providers/capabilities/google';
+import { openrouterModelSpecs } from '../providers/capabilities/openrouter';
 import type { ProviderImageOutputSpec, ProviderModelSpec } from '../providers/model-spec';
 import type { ProviderId } from '../providers/types';
 import { hostMatchesRule } from '../storage/image-url-policy';
@@ -31,6 +32,7 @@ const MODEL_SPECS_BY_PROVIDER: Readonly<
   openai: openaiModelSpecs,
   google: googleModelSpecs,
   xai: xaiModelSpecs,
+  openrouter: openrouterModelSpecs,
 };
 
 function modelSpec(provider: ProviderId, model: string): ProviderModelSpec<unknown> | undefined {

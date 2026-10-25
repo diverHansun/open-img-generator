@@ -8,6 +8,7 @@ import { QwenProvider } from './adapters/qwen';
 import { OpenAiProvider } from './adapters/openai';
 import { XaiProvider } from './adapters/xai';
 import { GoogleProvider } from './adapters/google';
+import { OpenRouterProvider } from './adapters/openrouter';
 import { hasCredential } from '../user-config';
 
 const registry = new Map<ProviderId, ImageProvider>();
@@ -28,6 +29,7 @@ const providerOrder: ProviderId[] = [
   'openai',
   'google',
   'xai',
+  'openrouter',
 ];
 
 const definitions: Partial<Record<ProviderId, ProviderDefinition>> = {
@@ -63,6 +65,10 @@ const definitions: Partial<Record<ProviderId, ProviderDefinition>> = {
   xai: {
     isEnabled: () => hasCredential('XAI_API_KEY'),
     create: () => new XaiProvider(),
+  },
+  openrouter: {
+    isEnabled: () => hasCredential('OPENROUTER_API_KEY'),
+    create: () => new OpenRouterProvider(),
   },
 };
 
