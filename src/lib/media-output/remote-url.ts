@@ -16,15 +16,19 @@ export class RemoteImageUrlError extends Error {
   readonly code = 'REMOTE_IMAGE_URL_REJECTED';
 }
 
+const MODEL_SPECS_BY_PROVIDER: Readonly<
+  Record<ProviderId, ReadonlyMap<string, ProviderModelSpec<unknown>>>
+> = {
+  doubao: doubaoModelSpecs,
+  fal: falModelSpecs,
+  qwen: qwenModelSpecs,
+  siliconflow: siliconflowModelSpecs,
+  zenmux: zenmuxModelSpecs,
+  zhipu: zhipuModelSpecs,
+};
+
 function modelSpec(provider: ProviderId, model: string): ProviderModelSpec<unknown> | undefined {
-  const specs: ReadonlyMap<string, ProviderModelSpec<unknown>> =
-    provider === 'doubao' ? doubaoModelSpecs
-      : provider === 'fal' ? falModelSpecs
-        : provider === 'qwen' ? qwenModelSpecs
-          : provider === 'siliconflow' ? siliconflowModelSpecs
-            : provider === 'zenmux' ? zenmuxModelSpecs
-              : zhipuModelSpecs;
-  return specs.get(model);
+  return MODEL_SPECS_BY_PROVIDER[provider]?.get(model);
 }
 
 function parseAllowedRemoteUrl(rawUrl: string, output: ProviderImageOutputSpec): URL {

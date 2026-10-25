@@ -1,7 +1,6 @@
 import type {
   ImageProvider,
   NormalizedRequest,
-  ProviderImageRef,
   SubmitResult,
 } from '../types';
 import {
@@ -24,6 +23,11 @@ import {
   classifyProviderDiagnostic,
   readProviderRequestIdFromResponse,
 } from '../error-diagnostics';
+import {
+  buildGeminiImageRequestBody,
+  parseGeminiImages,
+} from '../protocols/gemini-content';
+import { parseOpenAiImagesResponse } from '../protocols/openai-images';
 
 type OpenAiImageProfile = Extract<ZenmuxImageProfile, { kind: 'openai-images' }>;
 type GeminiImageProfile = Extract<
@@ -78,91 +82,11 @@ function buildGeminiRequestBody(
     profile.supportedImageSizes.includes(requestedSize)
       ? requestedSize
       : profile.defaultImageSize;
-  return {
-    contents: [{ role: 'user', parts: [{ text: req.prompt }] }],
-    generationConfig: {
-      responseModalities: ['TEXT', 'IMAGE'],
-      imageConfig: {
-        aspectRatio: req.aspectRatio ?? profile.defaultAspectRatio,
-        imageSize,
-      },
-    },
-  };
-}
-
-function parseImages(payload: unknown): ProviderImageRef[] {
-  if (!payload || typeof payload !== 'object') return [];
-  const data = payload as Record<string, unknown>;
-  const rawData = data.data;
-  if (!Array.isArray(rawData)) return [];
-
-  const outputFormat = typeof data.output_format === 'string' ? data.output_format : 'png';
-  const formatContentType: Record<string, string> = {
-    jpeg: 'image/jpeg',
-    jpg: 'image/jpeg',
-    png: 'image/png',
-    webp: 'image/webp',
-  };
-
-  return rawData.map((item, idx) => {
-    const img = item as Record<string, unknown>;
-    const url = typeof img.url === 'string' ? img.url : '';
-    const base64 = typeof img.b64_json === 'string' ? img.b64_json : '';
-    const contentType =
-      typeof img.content_type === 'string'
-        ? img.content_type
-        : formatContentType[outputFormat] ?? 'image/png';
-    return {
-      source: url ? 'remote' as const : 'inline' as const,
-      // ZenMux GPT image models return b64_json by default. Keeping it as a
-      // data URL lets the shared storage layer persist both URL and Base64
-      // provider responses without leaking provider-specific logic into it.
-      url: url || (base64 ? `data:${contentType};base64,${base64}` : ''),
-      width: null,
-      height: null,
-      contentType,
-      index: idx,
-      revisedPrompt:
-        typeof img.revised_prompt === 'string' ? img.revised_prompt : undefined,
-    };
+  return buildGeminiImageRequestBody({
+    prompt: req.prompt,
+    aspectRatio: req.aspectRatio ?? profile.defaultAspectRatio,
+    imageSize,
   });
-}
-
-function parseGeminiImages(payload: unknown): ProviderImageRef[] {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return [];
-  const candidates = (payload as Record<string, unknown>).candidates;
-  if (!Array.isArray(candidates)) return [];
-  const images: ProviderImageRef[] = [];
-  for (const candidate of candidates) {
-    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
-    const content = (candidate as Record<string, unknown>).content;
-    if (!content || typeof content !== 'object' || Array.isArray(content)) continue;
-    const parts = (content as Record<string, unknown>).parts;
-    if (!Array.isArray(parts)) continue;
-    for (const part of parts) {
-      if (!part || typeof part !== 'object' || Array.isArray(part)) continue;
-      const record = part as Record<string, unknown>;
-      const inline = record.inlineData ?? record.inline_data;
-      if (!inline || typeof inline !== 'object' || Array.isArray(inline)) continue;
-      const inlineRecord = inline as Record<string, unknown>;
-      const data = inlineRecord.data;
-      if (typeof data !== 'string' || data.length === 0) continue;
-      const mimeType = inlineRecord.mimeType ?? inlineRecord.mime_type;
-      const contentType =
-        typeof mimeType === 'string' && mimeType.startsWith('image/')
-          ? mimeType
-          : 'image/png';
-      images.push({
-        source: 'inline',
-        url: `data:${contentType};base64,${data}`,
-        width: null,
-        height: null,
-        contentType,
-        index: images.length,
-      });
-    }
-  }
-  return images;
 }
 
 export class ZenmuxProvider implements ImageProvider {
@@ -197,7 +121,9 @@ export class ZenmuxProvider implements ImageProvider {
         this.authHeaders(),
         { timeoutMs: resolveSyncImageGenerationTimeoutMs() },
       );
-      const images = isGemini ? parseGeminiImages(data) : parseImages(data);
+      const images = isGemini
+        ? parseGeminiImages(data)
+        : parseOpenAiImagesResponse(data);
       if (images.length === 0) {
         return {
           kind: 'failed',

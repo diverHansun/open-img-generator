@@ -1,4 +1,4 @@
-import type { ProviderId } from './types';
+import { PROVIDER_IDS, type ProviderId } from './types';
 
 /**
  * A small, stable taxonomy shared by every image provider. Categories are
@@ -299,7 +299,7 @@ export function toSafeProviderDiagnostic(value: unknown): ProviderDiagnostic | u
   const category = record.category;
   if (
     typeof providerId !== 'string' ||
-    !isOneOf(providerId, ['fal', 'zenmux', 'siliconflow', 'zhipu', 'doubao', 'qwen']) ||
+    !isOneOf(providerId, PROVIDER_IDS) ||
     typeof category !== 'string' ||
     !(PROVIDER_DIAGNOSTIC_CATEGORIES as readonly string[]).includes(category)
   ) {

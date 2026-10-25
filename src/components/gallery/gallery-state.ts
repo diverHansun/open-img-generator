@@ -1,13 +1,7 @@
+import { PROVIDER_IDS } from '@/lib/providers/types';
 import type { GalleryItem, ProviderId } from '@/lib/web-client';
 
-export const GALLERY_PROVIDER_IDS = [
-  'fal',
-  'zenmux',
-  'siliconflow',
-  'zhipu',
-  'doubao',
-  'qwen',
-] as const satisfies ReadonlyArray<ProviderId>;
+export const GALLERY_PROVIDER_IDS: ReadonlyArray<ProviderId> = PROVIDER_IDS;
 
 export type GalleryFilters = {
   workspace?: string;

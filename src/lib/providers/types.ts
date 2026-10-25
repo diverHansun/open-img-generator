@@ -5,13 +5,17 @@ export type { ProviderDiagnostic, ProviderDiagnosticCategory } from './error-dia
 /** Long enough to respect provider back-pressure without persisting raw headers. */
 export const MAX_PROVIDER_RETRY_AFTER_MS = 15 * 60_000;
 
-export type ProviderId =
-  | 'fal'
-  | 'zenmux'
-  | 'siliconflow'
-  | 'zhipu'
-  | 'doubao'
-  | 'qwen';
+/** Single source for provider identity; display order lives in the registry. */
+export const PROVIDER_IDS = [
+  'fal',
+  'zenmux',
+  'siliconflow',
+  'zhipu',
+  'doubao',
+  'qwen',
+] as const;
+
+export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 export type ProviderMode = 'text-to-image' | 'image-to-image' | 'text-to-video';
 

@@ -1,4 +1,5 @@
 import { isValidRequestId } from '../request-id';
+import { PROVIDER_IDS } from '../providers/types';
 import { appendLocalLogLine } from './local-log-sink';
 
 export type ApiFailureLog = {
@@ -79,9 +80,7 @@ const SAFE_EVENT_ENUM = new Set([
   'metadata_restore', 'restored', 'unavailable', 'conflict', 'failed',
   'preview', 'download',
 ]);
-const SAFE_PROVIDER = new Set([
-  'fal', 'zenmux', 'siliconflow', 'zhipu', 'doubao', 'qwen', 'local',
-]);
+const SAFE_PROVIDER = new Set<string>([...PROVIDER_IDS, 'local']);
 
 function safeEventString(key: string, value: string): string | undefined {
   if (key.endsWith('HashPrefix') || key === 'pathHash') {

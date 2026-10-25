@@ -1,12 +1,7 @@
 import type { ProviderDiagnostic } from '../providers/error-diagnostics';
+import type { ProviderId } from '../providers/types';
 
-export type ProviderId =
-  | 'fal'
-  | 'zenmux'
-  | 'siliconflow'
-  | 'zhipu'
-  | 'doubao'
-  | 'qwen';
+export type { ProviderId };
 
 export type ProviderMode = 'text-to-image' | 'image-to-image' | 'text-to-video';
 export type GenerationStatus =
