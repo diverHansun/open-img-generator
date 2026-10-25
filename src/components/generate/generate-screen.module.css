@@ -286,6 +286,14 @@
   color: var(--red);
 }
 
+.qualityHint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--amber);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
 .countControls {
   display: flex;
   align-items: center;

@@ -35,6 +35,7 @@ import {
   clampGenerateCount,
   createInitialGenerateTaskState,
   generateTaskReducer,
+  normalizeQuality,
   parseGenerateCountInput,
   restoreGenerateConfiguration,
   type GenerateConfiguration,
@@ -128,6 +129,7 @@ export function GenerateScreen({
   );
   const [prompt, setPrompt] = React.useState('');
   const [aspectRatio, setAspectRatio] = React.useState('');
+  const [quality, setQuality] = React.useState('');
   const [count, setCount] = React.useState(1);
   const [countInput, setCountInput] = React.useState('1');
   const [seed, setSeed] = React.useState('');
@@ -186,6 +188,7 @@ export function GenerateScreen({
         setActiveSessionId(active);
         setSelectedKeys(new Set(configuration.selectedKeys));
         setAspectRatio(configuration.aspectRatio);
+        setQuality(configuration.quality);
         setCount(configuration.count);
         setCountInput(String(configuration.count));
         setSeed(configuration.seed);
@@ -264,23 +267,25 @@ export function GenerateScreen({
         ? '1:1'
         : controls.aspectRatios[0] ?? '';
     });
+    setQuality((current) => normalizeQuality(current, controls.qualities));
     const normalizedCount = clampGenerateCount(count, controls.maxCount);
     if (normalizedCount !== count) {
       setCount(normalizedCount);
       setCountInput(String(normalizedCount));
     }
-  }, [controls.aspectRatios, controls.maxCount, count]);
+  }, [controls.aspectRatios, controls.qualities, controls.maxCount, count]);
 
   React.useEffect(() => {
     if (!readyData) return;
     rememberGenerateConfiguration(projectId, {
       selectedKeys: [...selectedKeys],
       aspectRatio,
+      quality,
       count,
       seed,
       negativePrompt,
     });
-  }, [aspectRatio, count, negativePrompt, projectId, readyData, seed, selectedKeys]);
+  }, [aspectRatio, count, negativePrompt, projectId, quality, readyData, seed, selectedKeys]);
 
   const changeSession = React.useCallback(
     (id: string) => {
@@ -421,6 +426,7 @@ export function GenerateScreen({
           targets,
           sessionId: activeSessionId,
           aspectRatio: aspectRatio || null,
+          quality: quality || null,
           count: parsedCount,
           seed: controls.canSetSeed ? parsedSeed : null,
           negativePrompt:
@@ -491,6 +497,7 @@ export function GenerateScreen({
     nextRouter,
     projectId,
     prompt,
+    quality,
     readyData,
     runtime,
     seed,
@@ -586,6 +593,7 @@ export function GenerateScreen({
       controls={controls}
       prompt={prompt}
       aspectRatio={aspectRatio}
+      quality={quality}
       count={count}
       countInput={countInput}
       seed={seed}
@@ -618,6 +626,10 @@ export function GenerateScreen({
       }}
       onAspectRatioChange={(value) => {
         setAspectRatio(value);
+        setSubmissionError(null);
+      }}
+      onQualityChange={(value) => {
+        setQuality(value);
         setSubmissionError(null);
       }}
       onCountChange={(value) => {

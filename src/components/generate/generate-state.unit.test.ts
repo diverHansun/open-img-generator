@@ -7,7 +7,9 @@ import {
   clampGenerateCount,
   createInitialGenerateTaskState,
   generateTaskReducer,
+  normalizeQuality,
   parseGenerateCountInput,
+  qualityOptions,
   restoreGenerateConfiguration,
   summarizeGeneration,
 } from './generate-state';
@@ -61,10 +63,29 @@ describe('generate state', () => {
     ).toEqual({
       selectedKeys: ['fal:flux'],
       aspectRatio: '3:2',
+      // Saved before quality existed: restores as the provider default.
+      quality: '',
       count: 3,
       seed: '42',
       negativePrompt: 'blurry',
     });
+  });
+
+  it('restores a remembered quality tier', () => {
+    const models = buildAvailableModelTargets(providers, []);
+    expect(
+      restoreGenerateConfiguration(
+        JSON.stringify({
+          selectedKeys: ['fal:flux'],
+          aspectRatio: '1:1',
+          quality: 'xhigh',
+          count: 1,
+          seed: '',
+          negativePrompt: '',
+        }),
+        models,
+      ).quality,
+    ).toBe('xhigh');
   });
 
   it('falls back to the first available model for missing or invalid settings', () => {
@@ -158,5 +179,20 @@ describe('generate state', () => {
       images: [],
     };
     expect(summarizeGeneration(view).displayStatus).toBe('partial');
+  });
+});
+
+describe('quality options', () => {
+  it('offers a provider default only when no explicit auto tier exists', () => {
+    expect(qualityOptions([])).toEqual([]);
+    expect(qualityOptions(['low', 'medium'])).toEqual(['', 'low', 'medium']);
+    expect(qualityOptions(['auto', 'low', 'max'])).toEqual(['auto', 'low', 'max']);
+  });
+
+  it('keeps an offered tier and otherwise falls back to the first option', () => {
+    expect(normalizeQuality('max', ['auto', 'high', 'max'])).toBe('max');
+    expect(normalizeQuality('max', ['low', 'medium'])).toBe('');
+    expect(normalizeQuality('', ['auto', 'high'])).toBe('auto');
+    expect(normalizeQuality('high', [])).toBe('');
   });
 });

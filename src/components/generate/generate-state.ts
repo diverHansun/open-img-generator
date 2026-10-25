@@ -39,10 +39,31 @@ export function buildAvailableModelTargets(
 export type GenerateConfiguration = {
   selectedKeys: string[];
   aspectRatio: string;
+  /** '' leaves the tier to the provider default. */
+  quality: string;
   count: number;
   seed: string;
   negativePrompt: string;
 };
+
+/** Tiers that noticeably raise price and latency; the UI warns when one is chosen. */
+export const SLOW_COSTLY_QUALITIES: ReadonlySet<string> = new Set(['xhigh', 'max']);
+
+/**
+ * Quality choices for the selected targets. A provider default ('') is
+ * offered unless the models already expose an explicit `auto` tier.
+ */
+export function qualityOptions(qualities: readonly string[]): string[] {
+  if (qualities.length === 0) return [];
+  return qualities.includes('auto') ? [...qualities] : ['', ...qualities];
+}
+
+/** Keeps a remembered quality when still offered, else the first option. */
+export function normalizeQuality(current: string, qualities: readonly string[]): string {
+  const options = qualityOptions(qualities);
+  if (options.includes(current)) return current;
+  return options[0] ?? '';
+}
 
 /** Returns a submitted count only when the editable input is in the active range. */
 export function parseGenerateCountInput(
@@ -70,6 +91,7 @@ function defaultGenerateConfiguration(
       .slice(0, 1)
       .map((model) => model.target.provider + ':' + model.target.model),
     aspectRatio: '',
+    quality: '',
     count: 1,
     seed: '',
     negativePrompt: '',
@@ -95,6 +117,7 @@ export function restoreGenerateConfiguration(
       !Array.isArray(configuration.selectedKeys) ||
       !configuration.selectedKeys.every((key) => typeof key === 'string') ||
       typeof configuration.aspectRatio !== 'string' ||
+      (configuration.quality !== undefined && typeof configuration.quality !== 'string') ||
       typeof configuration.count !== 'number' ||
       !Number.isInteger(configuration.count) ||
       configuration.count < 1 ||
@@ -112,6 +135,8 @@ export function restoreGenerateConfiguration(
         ...new Set(configuration.selectedKeys.filter((key) => availableKeys.has(key))),
       ],
       aspectRatio: configuration.aspectRatio,
+      // Configurations saved before quality existed restore as provider default.
+      quality: configuration.quality ?? '',
       count: configuration.count,
       seed: configuration.seed,
       negativePrompt: configuration.negativePrompt,

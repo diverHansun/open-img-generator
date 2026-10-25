@@ -10,13 +10,31 @@ import { workspaceRoute } from '@/lib/routes';
 import type { GenerationControls, GenerationTarget } from '@/lib/web-client';
 
 import {
+  SLOW_COSTLY_QUALITIES,
   parseGenerateCountInput,
+  qualityOptions,
   type AvailableModelTarget,
 } from './generate-state';
 import styles from './generate-screen.module.css';
 
 function targetKey(target: GenerationTarget): string {
   return target.provider + ':' + target.model;
+}
+
+const QUALITY_LABEL_KEYS = {
+  '': 'generate.qualityOption.auto',
+  auto: 'generate.qualityOption.auto',
+  low: 'generate.qualityOption.low',
+  medium: 'generate.qualityOption.medium',
+  high: 'generate.qualityOption.high',
+  xhigh: 'generate.qualityOption.xhigh',
+  max: 'generate.qualityOption.max',
+} as const;
+
+function qualityLabelKey(option: string) {
+  // Both the provider default ('') and an explicit `auto` tier read as Auto.
+  return QUALITY_LABEL_KEYS[option as keyof typeof QUALITY_LABEL_KEYS] ??
+    'generate.qualityOption.auto';
 }
 
 export type GenerateInspectorProps = {
@@ -26,12 +44,14 @@ export type GenerateInspectorProps = {
   selectedKeys: ReadonlySet<string>;
   controls: GenerationControls;
   aspectRatio: string;
+  quality: string;
   count: number;
   countInput: string;
   seed: string;
   negativePrompt: string;
   onToggleModel: (key: string) => void;
   onAspectRatioChange: (value: string) => void;
+  onQualityChange: (value: string) => void;
   onCountChange: (value: string) => void;
   onSeedChange: (value: string) => void;
   onNegativePromptChange: (value: string) => void;
@@ -44,11 +64,13 @@ export function GenerateInspector({
   selectedKeys,
   controls,
   aspectRatio,
+  quality,
   countInput,
   seed,
   negativePrompt,
   onToggleModel,
   onAspectRatioChange,
+  onQualityChange,
   onCountChange,
   onSeedChange,
   onNegativePromptChange,
@@ -58,6 +80,9 @@ export function GenerateInspector({
   const countHintId = countInputId + '-hint';
   const validCount = parseGenerateCountInput(countInput, controls.maxCount);
   const hasCountError = controls.maxCount > 0 && validCount === null;
+  const qualityChoices = qualityOptions(controls.qualities);
+  const qualityHintId = 'generation-quality-hint';
+  const showQualityHint = SLOW_COSTLY_QUALITIES.has(quality);
 
   return (
     <div className={styles.inspectorStack}>
@@ -78,6 +103,35 @@ export function GenerateInspector({
             ))}
           </div>
         </div>
+
+        {qualityChoices.length > 0 ? (
+          <div className={styles.paramRow}>
+            <span className={styles.paramLabel}>{t('generate.quality')}</span>
+            <div
+              className={styles.segs}
+              role="group"
+              aria-label={t('generate.quality')}
+              aria-describedby={showQualityHint ? qualityHintId : undefined}
+            >
+              {qualityChoices.map((option) => (
+                <button
+                  key={option || 'default'}
+                  type="button"
+                  className={option === quality ? styles.segOn : styles.segOpt}
+                  aria-pressed={option === quality}
+                  onClick={() => onQualityChange(option)}
+                >
+                  {t(qualityLabelKey(option))}
+                </button>
+              ))}
+            </div>
+            {showQualityHint ? (
+              <p id={qualityHintId} className={styles.qualityHint} role="status">
+                {t('generate.qualityCostlyHint')}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className={styles.paramRow}>
           <label className={styles.paramLabel} htmlFor={countInputId}>

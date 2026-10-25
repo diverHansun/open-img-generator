@@ -22,10 +22,11 @@ function render(overrides: Partial<GenerateComposeProps> = {}) {
     models: [],
     selectedKeys: new Set(),
     controls: {
-      aspectRatios: [], maxCount: 0, canSetSeed: false, canSetNegativePrompt: false,
+      aspectRatios: [], qualities: [], maxCount: 0, canSetSeed: false, canSetNegativePrompt: false,
     },
     prompt: 'Keep this draft',
     aspectRatio: '',
+    quality: '',
     count: 1,
     countInput: '1',
     seed: '',
@@ -44,6 +45,7 @@ function render(overrides: Partial<GenerateComposeProps> = {}) {
     onPromptChange: vi.fn(),
     onToggleModel: vi.fn(),
     onAspectRatioChange: vi.fn(),
+    onQualityChange: vi.fn(),
     onCountChange: vi.fn(),
     onSeedChange: vi.fn(),
     onNegativePromptChange: vi.fn(),
@@ -83,7 +85,7 @@ describe('unified generation workbench', () => {
   it('uses one count input without duplicate preset buttons and keeps range validation', () => {
     const html = render({
       controls: {
-        aspectRatios: ['1:1'], maxCount: 4, canSetSeed: true, canSetNegativePrompt: false,
+        aspectRatios: ['1:1'], qualities: [], maxCount: 4, canSetSeed: true, canSetNegativePrompt: false,
       },
       countInput: '5',
     });
@@ -92,6 +94,32 @@ describe('unified generation workbench', () => {
     expect(html).toContain('aria-invalid="true"');
     expect(html).toContain('aria-describedby="generation-count-hint"');
     expect(html).not.toMatch(/<button\b[^>]*>[1-4]<\/button>/);
+  });
+
+  it('hides the quality control when the selected models share no tiers', () => {
+    const html = render();
+    expect(html).not.toContain('质量');
+  });
+
+  it('offers shared quality tiers and warns only on the costly ones', () => {
+    const controls = {
+      aspectRatios: ['1:1'],
+      qualities: ['auto', 'low', 'medium', 'high', 'xhigh', 'max'],
+      maxCount: 4,
+      canSetSeed: false,
+      canSetNegativePrompt: false,
+    };
+    const calm = render({ controls, quality: 'high' });
+    expect(calm).toContain('aria-label="质量"');
+    for (const label of ['自动', '低', '中', '高', '超高', '最高']) {
+      expect(calm).toContain('>' + label + '</button>');
+    }
+    expect(calm).not.toContain('generation-quality-hint');
+
+    const costly = render({ controls, quality: 'max' });
+    expect(costly).toContain('id="generation-quality-hint"');
+    expect(costly).toContain('role="status"');
+    expect(costly).toContain('价格更贵');
   });
 
   it('exposes an accessible resizer and no decorative dot in the idle title', () => {

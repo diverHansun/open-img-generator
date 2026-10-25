@@ -7,6 +7,8 @@ import type {
 
 export type GenerationControls = {
   aspectRatios: string[];
+  /** Quality tiers every selected target accepts; empty hides the control. */
+  qualities: string[];
   maxCount: number;
   canSetSeed: boolean;
   canSetNegativePrompt: boolean;
@@ -45,6 +47,7 @@ export function deriveGenerationControls(
   if (capabilities.length === 0) {
     return {
       aspectRatios: [],
+      qualities: [],
       maxCount: 0,
       canSetSeed: false,
       canSetNegativePrompt: false,
@@ -53,6 +56,7 @@ export function deriveGenerationControls(
 
   return {
     aspectRatios: intersection(capabilities.map((item) => item.supportedAspectRatios)),
+    qualities: intersection(capabilities.map((item) => item.supportedQualities ?? [])),
     // The API validates each target against its declared maxCount. Use the
     // same shared ceiling here so the UI neither hides valid sync batches nor
     // offers a count that one selected model will reject.
@@ -84,6 +88,9 @@ export function buildSubmitGenerationRequest(
   }
   if (request.seed != null && !controls.canSetSeed) {
     throw new Error('Seed is not supported by every selected target');
+  }
+  if (request.quality != null && !controls.qualities.includes(request.quality)) {
+    throw new Error(`Quality is not shared by all selected targets: ${request.quality}`);
   }
   return { ...request, targets: [...request.targets] };
 }

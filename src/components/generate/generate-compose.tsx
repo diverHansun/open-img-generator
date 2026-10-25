@@ -39,6 +39,7 @@ export type GenerateComposeProps = {
   controls: GenerationControls;
   prompt: string;
   aspectRatio: string;
+  quality: string;
   count: number;
   countInput: string;
   seed: string;
@@ -57,6 +58,7 @@ export type GenerateComposeProps = {
   onPromptChange: (value: string) => void;
   onToggleModel: (key: string) => void;
   onAspectRatioChange: (value: string) => void;
+  onQualityChange: (value: string) => void;
   onCountChange: (value: string) => void;
   onSeedChange: (value: string) => void;
   onNegativePromptChange: (value: string) => void;
@@ -81,6 +83,7 @@ export function GenerateCompose({
   controls,
   prompt,
   aspectRatio,
+  quality,
   count,
   countInput,
   seed,
@@ -99,6 +102,7 @@ export function GenerateCompose({
   onPromptChange,
   onToggleModel,
   onAspectRatioChange,
+  onQualityChange,
   onCountChange,
   onSeedChange,
   onNegativePromptChange,
@@ -345,12 +349,14 @@ export function GenerateCompose({
           selectedKeys={selectedKeys}
           controls={controls}
           aspectRatio={aspectRatio}
+          quality={quality}
           count={count}
           countInput={countInput}
           seed={seed}
           negativePrompt={negativePrompt}
           onToggleModel={onToggleModel}
           onAspectRatioChange={onAspectRatioChange}
+          onQualityChange={onQualityChange}
           onCountChange={onCountChange}
           onSeedChange={onSeedChange}
           onNegativePromptChange={onNegativePromptChange}
