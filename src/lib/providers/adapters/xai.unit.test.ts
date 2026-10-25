@@ -85,6 +85,23 @@ describe('XaiProvider', () => {
     expect(sentBody().resolution).toBe('1k');
   });
 
+  it('reads the flat xAI error envelope and its gRPC-style code', async () => {
+    mockJson(401, { code: 'unauthenticated:no-credentials', error: 'No credentials presented.' });
+    expect(
+      await provider.submit(makeNormalizedRequest(), 'grok-imagine-image-2.0'),
+    ).toMatchObject({
+      kind: 'failed',
+      error: {
+        message: 'No credentials presented.',
+        diagnostic: {
+          providerId: 'xai',
+          category: 'authentication',
+          providerCode: 'unauthenticated:no-credentials',
+        },
+      },
+    });
+  });
+
   it('maps HTTP failures by status', async () => {
     mockJson(429, { error: 'Too many requests' });
     const result = await provider.submit(makeNormalizedRequest(), 'grok-imagine-image-2.0');

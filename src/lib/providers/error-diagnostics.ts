@@ -224,6 +224,18 @@ function classifyGoogle(code: string): ClassifiedCode | undefined {
   return undefined;
 }
 
+function classifyXai(code: string): ClassifiedCode | undefined {
+  // gRPC-style codes, optionally with a `:detail` suffix.
+  const [kind] = code.split(':');
+  if (kind === 'unauthenticated') return classified('authentication', code);
+  if (kind === 'permission-denied') return classified('billing_or_access', code);
+  if (kind === 'not-found') return classified('model_or_endpoint', code);
+  if (kind === 'invalid-argument') return classified('input_invalid', code);
+  if (kind === 'resource-exhausted') return classified('rate_limited', code);
+  if (kind === 'unavailable') return classified('provider_unavailable', code);
+  return undefined;
+}
+
 function classifyProviderCode(
   providerId: ProviderId,
   providerCode: string,
@@ -247,8 +259,9 @@ function classifyProviderCode(
       return providerCode === 'moderation_flagged'
         ? classified('content_policy', providerCode)
         : undefined;
-    case 'siliconflow':
     case 'xai':
+      return classifyXai(providerCode);
+    case 'siliconflow':
       return undefined;
   }
 }

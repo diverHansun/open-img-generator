@@ -9,11 +9,8 @@ import { modelCapabilityMap, unsupportedModelSubmitResult } from '../model-spec'
 import { resolveCredential } from '../../user-config';
 import { resolveSyncImageGenerationTimeoutMs } from '../timeout-policy';
 import { classifyProviderDiagnostic } from '../error-diagnostics';
-import {
-  parseOpenAiImagesResponse,
-  readOpenAiErrorEnvelope,
-} from '../protocols/openai-images';
-import { mapSyncProviderError } from '../protocols/sync-errors';
+import { parseOpenAiImagesResponse } from '../protocols/openai-images';
+import { mapSyncProviderError, type SyncErrorEnvelope } from '../protocols/sync-errors';
 
 const API_URL = 'https://api.x.ai/v1/images/generations';
 
@@ -38,6 +35,20 @@ function buildRequestBody(
   if (req.aspectRatio) body.aspect_ratio = req.aspectRatio;
   if (req.quality) body.quality = req.quality;
   return body;
+}
+
+/**
+ * xAI errors are `{ code: "<grpc-style code>", error: "<message>" }`, unlike
+ * the nested OpenAI envelope. An invalid key is reported as the generic
+ * `invalid-argument`, so only a missing key is distinguishable as auth.
+ */
+function readXaiErrorEnvelope(body: unknown): SyncErrorEnvelope {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return {};
+  const record = body as Record<string, unknown>;
+  return {
+    message: typeof record.error === 'string' ? record.error : undefined,
+    providerCode: record.code,
+  };
 }
 
 export class XaiProvider implements ImageProvider {
@@ -75,10 +86,7 @@ export class XaiProvider implements ImageProvider {
       return {
         kind: 'failed',
         error: mapSyncProviderError(this.id, err, {
-          readEnvelope: (body) => {
-            const envelope = readOpenAiErrorEnvelope(body);
-            return { message: envelope.message, providerCode: envelope.code };
-          },
+          readEnvelope: readXaiErrorEnvelope,
           requestIdHeaders: ['x-request-id'],
         }),
       };

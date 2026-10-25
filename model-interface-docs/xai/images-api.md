@@ -71,7 +71,16 @@
 
 ## 错误
 
-文档未给出稳定的错误码列表，本项目按 HTTP 状态分类（401 鉴权、403 权限或余额、404 模型、400/422 参数、429 限流、5xx 服务不可用）。
+错误体是扁平结构，和 OpenAI 的嵌套结构不同（2026-10-25 实测）：
+
+```json
+{ "code": "invalid-argument", "error": "Incorrect API key provided. ..." }
+{ "code": "unauthenticated:no-credentials", "error": "No credentials presented." }
+```
+
+`code` 是 gRPC 风格，可能带 `:细节` 后缀。本项目按前缀分类：`unauthenticated` → 鉴权、`permission-denied` → 权限或余额、`not-found` → 模型、`invalid-argument` → 参数、`resource-exhausted` → 限流、`unavailable` → 服务不可用；其余按 HTTP 状态。
+
+> **已知限制**：Key 填错时 xAI 返回的是 400 `invalid-argument`，和其他参数错误用的是同一个代码。项目不解析错误文本，所以这种情况会显示为"参数无效"，只有完全没带 Key 时才能识别为鉴权失败。
 
 ## 本项目接入取舍
 
