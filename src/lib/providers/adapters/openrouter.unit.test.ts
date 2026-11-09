@@ -37,7 +37,7 @@ describe('OpenRouterProvider', () => {
 
   const ok = { data: [{ b64_json: 'aGk=', media_type: 'image/webp' }] };
 
-  it('lists the seven curated models', () => {
+  it('lists the curated models', () => {
     expect([...provider.capabilities.keys()]).toEqual([
       'openai/gpt-image-2.6-sunburst',
       'openai/gpt-image-2.6-flare',
@@ -47,6 +47,9 @@ describe('OpenRouterProvider', () => {
       'x-ai/grok-imagine-image-2.0',
       'qwen/qwen-image-2.1-pro',
       'qwen/qwen-image-2.1-turbo',
+      'black-forest-labs/flux-3-image',
+      'microsoft/mai-image-2.6',
+      'microsoft/mai-image-2.6-flash',
       'meta/muse-image',
     ]);
   });
@@ -92,6 +95,39 @@ describe('OpenRouterProvider', () => {
       seed: 7,
     });
   });
+
+  it('defaults FLUX 3 Image to the 1K tier and never sends a seed', async () => {
+    mockJson(200, ok);
+    await provider.submit(
+      makeNormalizedRequest({ aspectRatio: '7:5', seed: 7, quality: 'high' }),
+      'black-forest-labs/flux-3-image',
+    );
+    expect(provider.capabilities.get('black-forest-labs/flux-3-image')?.defaultSize).toBe('1K');
+    expect(sentBody()).toEqual({
+      model: 'black-forest-labs/flux-3-image',
+      prompt: expect.any(String),
+      aspect_ratio: '7:5',
+      resolution: '1K',
+    });
+  });
+
+  it.each(['microsoft/mai-image-2.6', 'microsoft/mai-image-2.6-flash'])(
+    'sends only prompt and aspect ratio to %s',
+    async (model) => {
+      mockJson(200, ok);
+      await provider.submit(
+        makeNormalizedRequest({
+          aspectRatio: '3:2',
+          seed: 1,
+          quality: 'high',
+          providerOptions: { resolution: '2K' },
+        }),
+        model,
+      );
+      expect(provider.capabilities.get(model)?.maxCount).toBe(1);
+      expect(sentBody()).toEqual({ model, prompt: expect.any(String), aspect_ratio: '3:2' });
+    },
+  );
 
   it('sends only the prompt to Muse Image', async () => {
     mockJson(200, ok);

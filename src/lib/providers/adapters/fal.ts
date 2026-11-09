@@ -77,6 +77,7 @@ function trustedFalHandleUrl(value: unknown): string {
 type FluxImageProfile = Extract<FalImageProfile, { kind: 'flux-image-size' }>;
 type GptImageProfile = Extract<FalImageProfile, { kind: 'gpt-image-size' }>;
 type BananaImageProfile = Extract<FalImageProfile, { kind: 'banana-aspect-ratio' }>;
+type Flux3ImageProfile = Extract<FalImageProfile, { kind: 'flux3-aspect-ratio' }>;
 
 function resolveFluxSize(req: NormalizedRequest, profile: FluxImageProfile): string {
   if (req.aspectRatio && profile.aspectRatioSizes[req.aspectRatio]) {
@@ -95,6 +96,9 @@ function buildRequestBody(
   }
   if (profile.kind === 'banana-aspect-ratio') {
     return buildBananaRequestBody(req, profile);
+  }
+  if (profile.kind === 'flux3-aspect-ratio') {
+    return buildFlux3RequestBody(req, profile);
   }
 
   const body: Record<string, unknown> = {
@@ -202,6 +206,38 @@ function buildBananaRequestBody(
     profile.safetyToleranceValues.includes(safetyTolerance)
   ) {
     body.safety_tolerance = safetyTolerance;
+  }
+  return body;
+}
+
+function buildFlux3RequestBody(
+  req: NormalizedRequest,
+  profile: Flux3ImageProfile,
+): Record<string, unknown> {
+  const requestedResolution = req.providerOptions?.resolution;
+  const outputFormat = req.providerOptions?.output_format;
+  const safetyTolerance = req.providerOptions?.safety_tolerance;
+  const body: Record<string, unknown> = {
+    prompt: req.prompt,
+    aspect_ratio: req.aspectRatio ?? profile.defaultAspectRatio,
+    resolution:
+      typeof requestedResolution === 'string' &&
+      profile.supportedResolutions.includes(requestedResolution)
+        ? requestedResolution
+        : profile.defaultResolution,
+    // fal defaults to JPEG; keep PNG like the other fal profiles.
+    output_format: outputFormat === 'jpeg' ? 'jpeg' : 'png',
+  };
+  if (
+    typeof safetyTolerance === 'number' &&
+    Number.isInteger(safetyTolerance) &&
+    safetyTolerance >= 0 &&
+    safetyTolerance <= 4
+  ) {
+    body.safety_tolerance = safetyTolerance;
+  }
+  if (req.providerOptions?.enable_prompt_expansion === true) {
+    body.enable_prompt_expansion = true;
   }
   return body;
 }

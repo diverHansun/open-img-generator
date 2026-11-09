@@ -27,6 +27,12 @@ export type FalImageProfile =
       defaultBackground?: string;
     }>
   | Readonly<{
+      kind: 'flux3-aspect-ratio';
+      defaultAspectRatio: string;
+      defaultResolution: string;
+      supportedResolutions: readonly string[];
+    }>
+  | Readonly<{
       kind: 'banana-aspect-ratio';
       defaultAspectRatio: string;
       defaultResolution?: string;
@@ -157,6 +163,41 @@ function bananaSpec(
   };
 }
 
+// FLUX 3 takes an aspect ratio plus a resolution tier, renders one image per
+// request, and has no seed (fal OpenAPI schema, 2026-11-09).
+const FLUX_3_ASPECT_RATIOS = [
+  '21:9', '2:1', '16:9', '3:2', '7:5', '4:3', '5:4', '1:1', '4:5', '3:4', '5:7', '2:3', '9:16', '1:2',
+] as const;
+const FLUX_3_RESOLUTIONS = ['768sq', '1k', '1.5k', '2k', '4k'] as const;
+
+function flux3Spec(model: string, displayName: string): ProviderModelSpec<FalImageProfile> {
+  return {
+    capabilities: {
+      providerId: 'fal',
+      model,
+      displayName,
+      modes: ['text-to-image'],
+      maxCount: 1,
+      supportedSizes: [...FLUX_3_RESOLUTIONS],
+      supportedAspectRatios: [...FLUX_3_ASPECT_RATIOS],
+      supportsNegativePrompt: false,
+      supportsSeed: false,
+      protocol: 'async',
+      defaultSize: '1k',
+    },
+    profile: {
+      kind: 'flux3-aspect-ratio',
+      defaultAspectRatio: '1:1',
+      defaultResolution: '1k',
+      supportedResolutions: FLUX_3_RESOLUTIONS,
+    },
+    imageOutput: {
+      delivery: 'remote',
+      allowedRemoteHosts: ['.fal.media', '.fal.ai'],
+    },
+  };
+}
+
 function gptImageSpec(
   model: string,
   displayName: string,
@@ -270,6 +311,7 @@ const specs = [
     supportedResolutions: ['1K', '2K', '4K'],
     defaultResolution: '1K',
   }),
+  flux3Spec('blackforestlabs/flux-3/text-to-image', 'FLUX 3 Image'),
   fluxSpec('fal-ai/flux-2', 'FLUX 2 Dev', {
     maxCount: 4,
     allowedProviderOptions: [

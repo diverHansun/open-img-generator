@@ -27,11 +27,14 @@ type SpecInput = {
   aspectRatios: readonly string[];
   qualities?: readonly string[];
   resolutions?: readonly string[];
+  /** Defaults to the first resolution. */
+  defaultResolution?: string;
   seed?: boolean;
   allowedProviderOptions?: readonly string[];
 };
 
 function openRouterSpec(input: SpecInput): ProviderModelSpec<OpenRouterImageProfile> {
+  const defaultResolution = input.defaultResolution ?? input.resolutions?.[0];
   const capabilities: ProviderCapabilities = {
     providerId: 'openrouter',
     model: input.model,
@@ -43,7 +46,7 @@ function openRouterSpec(input: SpecInput): ProviderModelSpec<OpenRouterImageProf
     supportsNegativePrompt: false,
     supportsSeed: input.seed ?? false,
     protocol: 'sync',
-    defaultSize: input.resolutions?.[0] ?? '',
+    defaultSize: defaultResolution ?? '',
   };
   if (input.qualities) capabilities.supportedQualities = [...input.qualities];
   return {
@@ -51,7 +54,7 @@ function openRouterSpec(input: SpecInput): ProviderModelSpec<OpenRouterImageProf
     profile: {
       sendAspectRatio: input.aspectRatios.length > 0,
       resolutions: input.resolutions,
-      defaultResolution: input.resolutions?.[0],
+      defaultResolution,
       sendQuality: input.qualities !== undefined,
       sendSeed: input.seed ?? false,
       allowedProviderOptions: input.allowedProviderOptions ?? [],
@@ -61,12 +64,16 @@ function openRouterSpec(input: SpecInput): ProviderModelSpec<OpenRouterImageProf
 }
 
 const GPT_IMAGE_ASPECT_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9'];
+const MAI_IMAGE_ASPECT_RATIOS = ['1:1', '4:3', '3:4', '16:9', '9:16', '3:2', '2:3'];
+const FLUX_3_ASPECT_RATIOS = [
+  '21:9', '2:1', '16:9', '3:2', '7:5', '4:3', '5:4', '1:1', '4:5', '3:4', '5:7', '2:3', '9:16', '1:2', '9:21',
+];
 const QWEN_ASPECT_RATIOS = [
   '1:1', '1:2', '1:4', '2:1', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '9:16', '16:9',
 ];
 
 // Snapshot of /api/v1/images/models/{model}/endpoints on 2026-10-25 (GPT
-// Image 2.6 added 2026-11-09); see
+// Image 2.6, FLUX 3 Image and MAI-Image 2.6 added 2026-11-09); see
 // model-interface-docs/openrouter/images-api.md.
 const specs = [
   openRouterSpec({
@@ -133,6 +140,28 @@ const specs = [
     aspectRatios: QWEN_ASPECT_RATIOS,
     resolutions: ['1K', '2K'],
     seed: true,
+  }),
+  openRouterSpec({
+    model: 'black-forest-labs/flux-3-image',
+    displayName: 'FLUX 3 Image',
+    maxCount: 1,
+    aspectRatios: FLUX_3_ASPECT_RATIOS,
+    resolutions: ['768', '1K', '1.5K', '2K', '4K'],
+    defaultResolution: '1K',
+  }),
+  // Microsoft AI's MAI-Image 2.6 family (2026-09): aspect ratio only, one
+  // image per request; Flash is the lower-latency, lower-cost tier.
+  openRouterSpec({
+    model: 'microsoft/mai-image-2.6',
+    displayName: 'MAI-Image 2.6',
+    maxCount: 1,
+    aspectRatios: MAI_IMAGE_ASPECT_RATIOS,
+  }),
+  openRouterSpec({
+    model: 'microsoft/mai-image-2.6-flash',
+    displayName: 'MAI-Image 2.6 Flash',
+    maxCount: 1,
+    aspectRatios: MAI_IMAGE_ASPECT_RATIOS,
   }),
   // The endpoint declares no supported parameters yet, so only the prompt
   // is sent and the model chooses its own framing.

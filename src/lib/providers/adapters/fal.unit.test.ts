@@ -121,6 +121,80 @@ describe('FalProvider', () => {
     });
   });
 
+  it('uses FLUX 3 aspect-ratio and resolution fields without seed or count', async () => {
+    const model = 'blackforestlabs/flux-3/text-to-image';
+    mockFetch({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({
+        request_id: 'flux3-req-1',
+        status_url: 'https://queue.fal.run/blackforestlabs/flux-3/requests/flux3-req-1/status',
+        response_url: 'https://queue.fal.run/blackforestlabs/flux-3/requests/flux3-req-1',
+      }),
+    });
+
+    const result = await provider.submit(
+      makeNormalizedRequest({
+        aspectRatio: '7:5',
+        seed: 17,
+        count: 1,
+        providerOptions: {
+          resolution: '2k',
+          output_format: 'webp',
+          safety_tolerance: 3,
+          enable_prompt_expansion: true,
+          sync_mode: true,
+        },
+      }),
+      model,
+    );
+
+    expect(result.kind).toBe('async');
+    expect(provider.capabilities.get(model)).toMatchObject({
+      maxCount: 1,
+      supportsSeed: false,
+      defaultSize: '1k',
+    });
+    const [url, init] = vi.mocked(global.fetch).mock.calls[0] ?? [];
+    expect(url).toBe(`https://queue.fal.run/${model}`);
+    expect(JSON.parse(String(init?.body))).toEqual({
+      prompt: 'A cat wearing a space helmet',
+      aspect_ratio: '7:5',
+      resolution: '2k',
+      // webp is not a FLUX 3 output format, so the PNG default stays.
+      output_format: 'png',
+      safety_tolerance: 3,
+      enable_prompt_expansion: true,
+    });
+  });
+
+  it('defaults FLUX 3 to a square 1k PNG', async () => {
+    mockFetch({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({
+        request_id: 'flux3-req-2',
+        status_url: 'https://queue.fal.run/blackforestlabs/flux-3/requests/flux3-req-2/status',
+        response_url: 'https://queue.fal.run/blackforestlabs/flux-3/requests/flux3-req-2',
+      }),
+    });
+
+    await provider.submit(
+      makeNormalizedRequest({ providerOptions: { resolution: '8k', safety_tolerance: '9' } }),
+      'blackforestlabs/flux-3/text-to-image',
+    );
+
+    const [, init] = vi.mocked(global.fetch).mock.calls[0] ?? [];
+    expect(JSON.parse(String(init?.body))).toEqual({
+      prompt: 'A cat wearing a space helmet',
+      aspect_ratio: '1:1',
+      resolution: '1k',
+      output_format: 'png',
+    });
+  });
+
   it.each([
     {
       model: 'fal-ai/gpt-image-1/text-to-image',

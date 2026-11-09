@@ -80,6 +80,9 @@
 | `x-ai/grok-imagine-image-2.0` | Grok Imagine Image 2.0 | xAI | 1 | `1:1` `3:4` `4:3` `9:16` `16:9` `2:3` `3:2` `9:19.5` `19.5:9` `9:20` `20:9` `1:2` `2:1` `auto` | `1K` `2K` | `low` `medium` | — | low 1K $0.04 / 2K $0.06；medium 1K $0.06 / 2K $0.08 |
 | `qwen/qwen-image-2.1-pro` | Qwen Image 2.1 Pro | Alibaba Cloud Int. | 1–6 | `1:1` `1:2` `1:4` `2:1` `2:3` `3:2` `3:4` `4:1` `4:3` `4:5` `5:4` `9:16` `16:9` | `1K` `2K` | — | seed | $0.046 / 张 |
 | `qwen/qwen-image-2.1-turbo` | Qwen Image 2.1 Turbo | Alibaba Cloud Int. | 1–6 | 同上 | `1K` `2K` | — | seed | $0.0184 / 张 |
+| `black-forest-labs/flux-3-image` | FLUX 3 Image | Black Forest Labs | 1 | `21:9` `2:1` `16:9` `3:2` `7:5` `4:3` `5:4` `1:1` `4:5` `3:4` `5:7` `2:3` `9:16` `1:2` `9:21` | `768` `1K`（本项目默认）`1.5K` `2K` `4K` | — | 无 seed | $0.048 / 1K 图（2026-11-09 补充） |
+| `microsoft/mai-image-2.6` | MAI-Image 2.6 | Microsoft AI | 1 | `1:1` `4:3` `3:4` `16:9` `9:16` `3:2` `2:3` | — | — | 仅比例 | 按 token（2026-11-09 补充） |
+| `microsoft/mai-image-2.6-flash` | MAI-Image 2.6 Flash | Microsoft AI | 1 | 同上 | — | — | 低延迟低价档 | 按 token（2026-11-09 补充） |
 | `meta/muse-image` | Muse Image | Meta | — | — | — | — | — | $0.01 / 张 |
 
 ### 关于 Meta Muse Image

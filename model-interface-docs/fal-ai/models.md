@@ -18,6 +18,7 @@
 | FLUX 1.1 [pro] | `fal-ai/flux-pro/v1.1` | 待补 | 增强构图与艺术保真 |
 | FLUX 1.1 [pro] Ultra | `fal-ai/flux-pro/v1.1-ultra` | 待补 | 最高 2K 分辨率，强写实 |
 | FLUX 2 [pro] | `fal-ai/flux-2-pro` | 待补 | 图像编辑 / 风格迁移 |
+| FLUX 3 Image | `blackforestlabs/flux-3/text-to-image` | $0.048 / 1K 图（OpenRouter 同价，fal 价未核实） | **已接入（2026-11-09）**。参数只有 `aspect_ratio`、`resolution`（`768sq` `1k` `1.5k` `2k` `4k`，默认 1k）、`output_format`（jpeg/png）、`safety_tolerance`（0–4）、`enable_prompt_expansion`；无 seed、每次 1 张 |
 | FLUX Kontext [pro] | `fal-ai/flux-pro/kontext` | **$0.04** | **图像编辑**：文本 + 参考图做局部编辑 |
 | Seedream V4 | `fal-ai/seedream/v4`（待校验） | **$0.03** | 字节豆包 Seedream 4，也可走 doubao 直连，看延迟与成本择优 |
 
