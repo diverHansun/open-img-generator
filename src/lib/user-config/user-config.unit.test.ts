@@ -62,19 +62,18 @@ describe('encrypted user credentials', () => {
     expect(hasCredential('ARK_API_KEY')).toBe(true);
   });
 
-  it('accepts the Google AI Studio environment alias while preserving Gemini precedence', () => {
+  it('reads Google only from GEMINI_API_KEY, the name the provider catalog shows', () => {
     delete process.env.GEMINI_API_KEY;
     process.env.GOOGLE_AI_STUDIO_API_KEY = 'studio-key';
-    expect(resolveCredential('GEMINI_API_KEY')).toBe('studio-key');
-    expect(hasCredential('GEMINI_API_KEY')).toBe(true);
+    expect(resolveCredential('GEMINI_API_KEY')).toBeUndefined();
+    expect(hasCredential('GEMINI_API_KEY')).toBe(false);
     process.env.GEMINI_API_KEY = 'gemini-key';
     expect(resolveCredential('GEMINI_API_KEY')).toBe('gemini-key');
   });
 
-  it('does not read either Google environment key in the desktop runtime', () => {
+  it('does not read the Google environment key in the desktop runtime', () => {
     process.env.APP_DESKTOP_RUNTIME = '1';
     process.env.GEMINI_API_KEY = 'shell-gemini';
-    process.env.GOOGLE_AI_STUDIO_API_KEY = 'shell-studio';
     writeCredentials({ GEMINI_API_KEY: 'stored-google' });
     expect(resolveCredential('GEMINI_API_KEY')).toBe('stored-google');
   });

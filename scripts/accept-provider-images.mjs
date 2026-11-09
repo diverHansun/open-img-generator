@@ -21,7 +21,7 @@ const targets = [
   // `low` keeps the billable GPT Image check cheap; it still exercises quality.
   { provider: 'openai', model: 'gpt-image-2.6-flare', quality: 'low', configured: Boolean(process.env.OPENAI_API_KEY) },
   { provider: 'xai', model: 'grok-imagine-image-2.0', configured: Boolean(process.env.XAI_API_KEY) },
-  { provider: 'google', model: 'gemini-3.1-flash-image', configured: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_STUDIO_API_KEY) },
+  { provider: 'google', model: 'gemini-3.1-flash-image', configured: Boolean(process.env.GEMINI_API_KEY) },
   { provider: 'qwen', model: 'z-image-turbo', configured: Boolean(process.env.DASHSCOPE_API_KEY) },
   { provider: 'qwen', model: 'qwen-image-2.0', configured: Boolean(process.env.DASHSCOPE_API_KEY) },
 ].filter(({ provider, configured }) => {

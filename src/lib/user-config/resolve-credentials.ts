@@ -14,8 +14,9 @@ function loadUserCredentials(): StoredCredentials {
 
 export function resolveCredential(name: ProviderCredentialName): string | undefined {
   if (process.env.APP_DESKTOP_RUNTIME !== '1') {
-    const envValue = process.env[name] ||
-      (name === 'GEMINI_API_KEY' ? process.env.GOOGLE_AI_STUDIO_API_KEY : undefined);
+    // Only the exact credential name the provider catalog shows is read, so
+    // the providers page and generation always agree on whether a key exists.
+    const envValue = process.env[name];
     if (envValue) return envValue;
   }
   return loadUserCredentials()[name];

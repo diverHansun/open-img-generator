@@ -70,7 +70,7 @@ A provider is enabled when its key is set. Providers without a key are skipped w
 | Doubao (Volcengine Ark) | `ARK_API_KEY` |
 | Qwen (Alibaba DashScope) | `DASHSCOPE_API_KEY` |
 | OpenAI | `OPENAI_API_KEY` |
-| Google AI Studio (Gemini API) | `GOOGLE_AI_STUDIO_API_KEY` / `GEMINI_API_KEY` |
+| Google AI Studio (Gemini API) | `GEMINI_API_KEY` |
 | xAI | `XAI_API_KEY` |
 | OpenRouter | `OPENROUTER_API_KEY` |
 
