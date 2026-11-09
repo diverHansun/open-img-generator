@@ -80,6 +80,7 @@ describe('registry', () => {
     expect(provider?.capabilities.has('doubao-seedream-4-5-251128')).toBe(true);
     expect(provider?.capabilities.has('doubao-seedream-5-0-lite-260128')).toBe(true);
     expect(provider?.capabilities.has('doubao-seedream-5-0-260128')).toBe(true);
+    expect(provider?.capabilities.has('doubao-seedream-5-0-flash-260915')).toBe(true);
   });
 
   it('returns qwen provider when DASHSCOPE_API_KEY is set', () => {

@@ -1,3 +1,7 @@
+> **2026-11-09 项目注记**：已接入 `doubao-seedream-5-0-flash-260915`（Seedream 5.0 Flash）。火山方舟[模型发布公告](https://docs.volcengine.com/docs/ark/model-release-announcement?lang=zh)称其能力与 5.0 Pro 一致、速度更快、价格更低；本项目沿用 Seedream 通用参数（2K/4K、seed、b64_json），尚未用真实 ARK key 实测。
+>
+> 同一公告列出的 5.0 Pro 新版 ID 为 `doubao-seedream-5-0-pro-260628`；本项目目前仍使用 `doubao-seedream-5-0-260128`，待用 ARK key 核实后再切换。
+
 Seedream 4.0\-5.0 原生支持文本、单图和多图输入，实现基于主体一致性的多图融合创作、图像编辑、组图生成等多样玩法，让图像创作更加自由可控。本文以 Seedream 5.0 lite 为例介绍如何调用 [Image generation API](https://www.volcengine.com/docs/82379/1541523) 进行图像创作。如需使用 Seedream 4.5/4.0 模型，将下文代码示例中的 model 字段替换为对应的 Model ID 即可。
 :::tip
 方舟平台的新用户？获取 API Key 及 开通模型等准备工作，请参见 [快速入门](/docs/82379/1399008)。
