@@ -67,7 +67,6 @@ npm run dev
 | fal.ai | `FAL_KEY` |
 | ZenMux | `ZENMUX_API_KEY` |
 | SiliconFlow | `SILICONFLOW_API_KEY` |
-| 智谱 AI | `ZHIPU_API_KEY` |
 | 豆包（火山引擎 Ark） | `ARK_API_KEY` |
 | 通义 Qwen（阿里云百炼 DashScope） | `DASHSCOPE_API_KEY` |
 | OpenAI | `OPENAI_API_KEY` |

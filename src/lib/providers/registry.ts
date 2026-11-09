@@ -2,7 +2,6 @@ import type { ImageProvider, ProviderId, ProviderInfo } from './types';
 import { FalProvider } from './adapters/fal';
 import { ZenmuxProvider } from './adapters/zenmux';
 import { SiliconFlowProvider } from './adapters/siliconflow';
-import { ZhipuProvider } from './adapters/zhipu';
 import { DoubaoProvider } from './adapters/doubao';
 import { QwenProvider } from './adapters/qwen';
 import { OpenAiProvider } from './adapters/openai';
@@ -23,7 +22,6 @@ const providerOrder: ProviderId[] = [
   'fal',
   'zenmux',
   'siliconflow',
-  'zhipu',
   'doubao',
   'qwen',
   'openai',
@@ -41,10 +39,6 @@ const definitions: Partial<Record<ProviderId, ProviderDefinition>> = {
   siliconflow: {
     isEnabled: () => hasCredential('SILICONFLOW_API_KEY'),
     create: () => new SiliconFlowProvider(),
-  },
-  zhipu: {
-    isEnabled: () => hasCredential('ZHIPU_API_KEY'),
-    create: () => new ZhipuProvider(),
   },
   doubao: {
     isEnabled: () => hasCredential('ARK_API_KEY'),

@@ -10,7 +10,6 @@ describe('provider error diagnostics', () => {
     ['fal', 'content_policy_violation', 'content_policy', undefined],
     ['zenmux', 'provider_unprocessable_entity_error', 'upstream_rejected', undefined],
     ['siliconflow', undefined, 'rate_limited', 429],
-    ['zhipu', '1301', 'content_policy', undefined],
     ['doubao', 'InputImageSensitiveContentDetected', 'content_policy', undefined],
     ['qwen', 'InvalidParameter.DataInspection', 'remote_asset_unavailable', undefined],
   ] as const)(

@@ -8,7 +8,6 @@ describe('registry', () => {
     delete process.env.FAL_KEY;
     delete process.env.ZENMUX_API_KEY;
     delete process.env.SILICONFLOW_API_KEY;
-    delete process.env.ZHIPU_API_KEY;
     delete process.env.ARK_API_KEY;
     delete process.env.DASHSCOPE_API_KEY;
   });
@@ -21,7 +20,6 @@ describe('registry', () => {
     expect(getById('fal')).toBeUndefined();
     expect(getById('zenmux')).toBeUndefined();
     expect(getById('siliconflow')).toBeUndefined();
-    expect(getById('zhipu')).toBeUndefined();
     expect(getById('doubao')).toBeUndefined();
     expect(getById('qwen')).toBeUndefined();
   });
@@ -63,14 +61,6 @@ describe('registry', () => {
     ).toBe(true);
   });
 
-  it('returns zhipu provider when ZHIPU_API_KEY is set', () => {
-    process.env.ZHIPU_API_KEY = 'test-key';
-    const provider = getById('zhipu');
-    expect(provider).toBeDefined();
-    expect(provider?.id).toBe('zhipu');
-    expect(provider?.capabilities.has('glm-image')).toBe(true);
-  });
-
   it('returns doubao provider when ARK_API_KEY is set', () => {
     process.env.ARK_API_KEY = 'test-key';
     const provider = getById('doubao');
@@ -100,16 +90,14 @@ describe('registry', () => {
   it('lists only enabled providers', () => {
     process.env.FAL_KEY = 'test-key';
     process.env.SILICONFLOW_API_KEY = 'test-key';
-    process.env.ZHIPU_API_KEY = 'test-key';
     process.env.ARK_API_KEY = 'test-key';
     process.env.DASHSCOPE_API_KEY = 'test-key';
     const enabled = listEnabled();
-    expect(enabled).toHaveLength(5);
+    expect(enabled).toHaveLength(4);
     expect(enabled[0].id).toBe('fal');
     expect(enabled[1].id).toBe('siliconflow');
-    expect(enabled[2].id).toBe('zhipu');
-    expect(enabled[3].id).toBe('doubao');
-    expect(enabled[4].id).toBe('qwen');
+    expect(enabled[2].id).toBe('doubao');
+    expect(enabled[3].id).toBe('qwen');
   });
 
   it('returns empty array when no keys configured', () => {

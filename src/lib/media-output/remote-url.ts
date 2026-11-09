@@ -5,7 +5,6 @@ import { falModelSpecs } from '../providers/capabilities/fal';
 import { qwenModelSpecs } from '../providers/capabilities/qwen';
 import { siliconflowModelSpecs } from '../providers/capabilities/siliconflow';
 import { zenmuxModelSpecs } from '../providers/capabilities/zenmux';
-import { zhipuModelSpecs } from '../providers/capabilities/zhipu';
 import { openaiModelSpecs } from '../providers/capabilities/openai';
 import { xaiModelSpecs } from '../providers/capabilities/xai';
 import { googleModelSpecs } from '../providers/capabilities/google';
@@ -28,7 +27,6 @@ const MODEL_SPECS_BY_PROVIDER: Readonly<
   qwen: qwenModelSpecs,
   siliconflow: siliconflowModelSpecs,
   zenmux: zenmuxModelSpecs,
-  zhipu: zhipuModelSpecs,
   openai: openaiModelSpecs,
   google: googleModelSpecs,
   xai: xaiModelSpecs,

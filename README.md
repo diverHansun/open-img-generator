@@ -5,7 +5,7 @@
 ### Every image model. One local studio.
 
 Write one prompt, run it on several image models at once, and keep the results on your own machine.<br>
-Works with OpenAI, Google AI Studio, xAI, OpenRouter, Qwen, Doubao, Zhipu, SiliconFlow, fal.ai and ZenMux.
+Works with OpenAI, Google AI Studio, xAI, OpenRouter, Qwen, Doubao, SiliconFlow, fal.ai and ZenMux.
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-111111)](LICENSE) ![Node](https://img.shields.io/badge/node-20%20%7C%2022%20%7C%2024-111111) ![Next.js](https://img.shields.io/badge/Next.js-111111?logo=nextdotjs&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-111111?logo=sqlite&logoColor=white) ![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
 
@@ -67,7 +67,6 @@ A provider is enabled when its key is set. Providers without a key are skipped w
 | fal.ai | `FAL_KEY` |
 | ZenMux | `ZENMUX_API_KEY` |
 | SiliconFlow | `SILICONFLOW_API_KEY` |
-| Zhipu AI | `ZHIPU_API_KEY` |
 | Doubao (Volcengine Ark) | `ARK_API_KEY` |
 | Qwen (Alibaba DashScope) | `DASHSCOPE_API_KEY` |
 | OpenAI | `OPENAI_API_KEY` |

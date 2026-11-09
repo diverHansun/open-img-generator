@@ -79,9 +79,10 @@ describe('encrypted user credentials', () => {
     expect(resolveCredential('GEMINI_API_KEY')).toBe('stored-google');
   });
 
-  it('ignores retired Kling credentials without rejecting remaining stored keys', () => {
+  it('ignores retired Kling and Zhipu credentials without rejecting remaining stored keys', () => {
     writeCredentials({
       KLING_API_KEY: 'retired-key',
+      ZHIPU_API_KEY: 'retired-zhipu-key',
       FAL_KEY: 'fal-secret',
     } as never);
 

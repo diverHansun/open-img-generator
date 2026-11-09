@@ -23,12 +23,6 @@ export const providerMetadataData = [
     keyApplyUrl: 'https://cloud.siliconflow.cn/account/ak',
   },
   {
-    providerId: 'zhipu',
-    displayName: 'Zhipu AI',
-    credentialName: 'ZHIPU_API_KEY',
-    keyApplyUrl: 'https://open.bigmodel.cn/usercenter/proj-mgmt/apikeys',
-  },
-  {
     providerId: 'doubao',
     displayName: 'Doubao Ark',
     credentialName: 'ARK_API_KEY',

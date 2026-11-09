@@ -10,7 +10,6 @@ export const PROVIDER_IDS = [
   'fal',
   'zenmux',
   'siliconflow',
-  'zhipu',
   'doubao',
   'qwen',
   'openai',

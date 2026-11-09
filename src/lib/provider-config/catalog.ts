@@ -3,7 +3,6 @@ import type { ProviderCredentialName } from '../user-config';
 import { falCapabilities } from '../providers/capabilities/fal';
 import { zenmuxCapabilities } from '../providers/capabilities/zenmux';
 import { siliconflowCapabilities } from '../providers/capabilities/siliconflow';
-import { zhipuCapabilities } from '../providers/capabilities/zhipu';
 import { doubaoCapabilities } from '../providers/capabilities/doubao';
 import { qwenCapabilities } from '../providers/capabilities/qwen';
 import { openaiCapabilities } from '../providers/capabilities/openai';
@@ -28,7 +27,6 @@ const capabilitiesByProvider: Record<ProviderId, ProviderCapabilities[]> = {
   fal: falCapabilities,
   zenmux: zenmuxCapabilities,
   siliconflow: siliconflowCapabilities,
-  zhipu: zhipuCapabilities,
   doubao: doubaoCapabilities,
   qwen: qwenCapabilities,
   openai: openaiCapabilities,

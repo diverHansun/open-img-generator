@@ -41,7 +41,6 @@ const PROVIDER_LOGOS: Readonly<Record<string, string>> = {
   fal: '/assets/providers/fal.svg',
   zenmux: '/assets/providers/zenmux.svg',
   siliconflow: '/assets/providers/siliconflow.svg',
-  zhipu: '/assets/providers/zhipu.svg',
   doubao: '/assets/providers/doubao.svg',
   qwen: '/assets/providers/qwen.svg',
   openai: '/assets/providers/openai.svg',

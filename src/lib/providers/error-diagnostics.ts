@@ -135,27 +135,6 @@ function classifyQwen(code: string): ClassifiedCode | undefined {
   return undefined;
 }
 
-function classifyZhipu(code: string): ClassifiedCode | undefined {
-  if (isOneOf(code, ['1000', '1001', '1002', '1003', '1004'])) {
-    return classified('authentication', code);
-  }
-  if (code === '1113') return classified('billing_or_access', code);
-  if (isOneOf(code, ['1210', '1213', '1214', '1215', '1261'])) {
-    return classified('input_invalid', code);
-  }
-  if (isOneOf(code, ['1211', '1212', '1220', '1221', '1222'])) {
-    return classified('model_or_endpoint', code);
-  }
-  if (code === '1301') return classified('content_policy', code);
-  if (isOneOf(code, ['1302', '1303', '1304', '1308'])) {
-    return classified('rate_limited', code);
-  }
-  if (isOneOf(code, ['1305', '1312', '500'])) {
-    return classified('provider_unavailable', code);
-  }
-  return undefined;
-}
-
 function classifyDoubao(code: string): ClassifiedCode | undefined {
   if (isOneOf(code, ['MissingParameter', 'InvalidParameter'])) {
     return classified('input_invalid', code);
@@ -247,8 +226,6 @@ function classifyProviderCode(
       return classifyFal(providerCode);
     case 'qwen':
       return classifyQwen(providerCode);
-    case 'zhipu':
-      return classifyZhipu(providerCode);
     case 'doubao':
       return classifyDoubao(providerCode);
     case 'openai':

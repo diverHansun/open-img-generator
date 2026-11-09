@@ -22,7 +22,6 @@ const KNOWN_KEYS = new Set<ProviderCredentialName>([
   'FAL_KEY',
   'ZENMUX_API_KEY',
   'SILICONFLOW_API_KEY',
-  'ZHIPU_API_KEY',
   'ARK_API_KEY',
   'DASHSCOPE_API_KEY',
   'OPENAI_API_KEY',
@@ -31,9 +30,9 @@ const KNOWN_KEYS = new Set<ProviderCredentialName>([
   'OPENROUTER_API_KEY',
 ]);
 
-// Ignore the retired provider key when loading existing encrypted stores so
-// users can continue using their remaining credentials after this upgrade.
-const RETIRED_CREDENTIAL_KEYS = new Set(['KLING_API_KEY']);
+// Ignore retired provider keys when loading existing encrypted stores so
+// users can continue using their remaining credentials after an upgrade.
+const RETIRED_CREDENTIAL_KEYS = new Set(['KLING_API_KEY', 'ZHIPU_API_KEY']);
 
 function getMasterSecret(): string {
   const secret = process.env.USER_CONFIG_ENCRYPTION_KEY;

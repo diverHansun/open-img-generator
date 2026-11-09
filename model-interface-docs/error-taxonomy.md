@@ -2,7 +2,7 @@
 
 > 状态：第一版运行时代码契约已实施；映射仅覆盖下文明确列出的官方信号。
 > 最后核对：2026-07-20。
-> 范围：`fal`、`zenmux`、`siliconflow`、`zhipu`、`doubao`、`qwen` 的图像生成调用。
+> 范围：`fal`、`zenmux`、`siliconflow`、`doubao`、`qwen` 的图像生成调用（智谱已于 2026-11-09 下线）。
 > 目标：把上游的 HTTP / 业务错误映射为可行动、可测试、且不泄漏 prompt、参考图 URL 或签名结果 URL 的产品诊断。
 
 ## 1. 为什么需要这一层
@@ -118,27 +118,9 @@ SiliconFlow 官方目前将 HTTP 状态作为首层分类，并要求结合正�
 
 官方来源：[SiliconFlow Error Handling](https://docs.siliconflow.cn/en/faqs/error-code)。
 
-### 4.4 智谱（Zhipu / BigModel）
+### 4.4 智谱（已下线）
 
-智谱明确要求同时解析 HTTP 状态与正文业务码。只看 HTTP 429 会误把余额、用户限流、平台过载混为一谈；`1301` 则是有明确定义的内容安全拦截。
-
-| 官方业务码 | 安全类别 | 重试 | 说明 |
-|---|---|---|---|
-| 1000–1004 | `AUTHENTICATION` | 否 | 鉴权失败、缺失或过期 |
-| 1113 | `BILLING_OR_ACCESS` | 否 | 账户欠费 |
-| 1210、1213–1215 | `INPUT_INVALID` | 否 | 参数缺失、非法或互斥 |
-| 1211、1212、1220–1222 | `MODEL_OR_ENDPOINT` | 否 | 模型、方法、权限或接口不可用 |
-| 1261 | `INPUT_INVALID` | 否 | Prompt 超长 |
-| 1301 | `CONTENT_POLICY` | 否 | 官方明确为输入/输出安全拦截 |
-| 1302、1303、1304、1308 | `RATE_LIMITED` | 是或等待额度刷新 | 具体等待时间可由 Provider 返回 |
-| 1305、1312 | `PROVIDER_OVERLOADED` | 是 | 平台/模型访问量过大 |
-| HTTP 500、业务码 500 | `PROVIDER_OVERLOADED` | 是 | 有界退避 |
-
-官方来源：
-
-- [智谱 API 错误码](https://docs.bigmodel.cn/cn/api/api-code)
-- [智谱内容安全](https://docs.bigmodel.cn/cn/guide/platform/securityaudit)
-- [智谱速率限制](https://docs.bigmodel.cn/cn/api/rate-limit)
+智谱 Provider 已于 2026-11-09 从本项目移除，其业务码映射一并删除。
 
 ### 4.5 豆包（Volcengine Ark）
 
@@ -201,7 +183,7 @@ Qwen 图像接口在提交或任务完成失败时返回 `request_id`、`code`�
 3. **分类优先于文案。** 前端只根据安全类别和 retry 状态选择本地化文案；绝不直接渲染上游 `message`。
 4. **重试由“副作用事实 + 类别”共同决定。** 4xx 明确拒绝默认不重放；429/5xx 仅在文档与响应标记允许时有界退避；结果未知仍保持“不盲目重放”。
 5. **将支持编号分层展示。** 普通用户看到行动建议；“复制诊断编号”可在高级排障区提供，管理员/日志可关联 Provider request ID。
-6. **所有 Provider 均有保守兜底。** ZenMux、fal、Zhipu、Qwen、Doubao 使用上表已核对的码表；SiliconFlow 只按其官方 HTTP 语义分类，不从自由文本猜测原因。
+6. **所有 Provider 均有保守兜底。** ZenMux、fal、Qwen、Doubao 使用上表已核对的码表；SiliconFlow 只按其官方 HTTP 语义分类，不从自由文本猜测原因。
 
 ## 7. 验收问题
 
@@ -209,7 +191,6 @@ Qwen 图像接口在提交或任务完成失败时返回 `request_id`、`code`�
 
 1. 能否区分 ZenMux 402 余额、404 模型不可用、422 上游拒绝，并保存 `X-ZenMux-RequestId`？
 2. 能否区分 fal 的 `content_policy_violation`、输入校验和 `no_media_generated`，且不保存 `input`？
-3. 能否区分 Zhipu 1301 内容策略、1302 限流、1305 过载和 1113 欠费？
-4. 能否区分 Qwen 的 `DataInspectionFailed` 与 `InvalidParameter.DataInspection`，避免把参考图下载失败误说成内容违规？
-5. 对未知错误，是否只显示安全通用提示与诊断编号，而未泄漏 prompt、URL、Base64 或 Provider 原文？
-6. 同一输入连续失败时，是否能依据安全请求摘要和错误 HMAC 判断“同类重复”，但不能反推出输入内容？
+3. 能否区分 Qwen 的 `DataInspectionFailed` 与 `InvalidParameter.DataInspection`，避免把参考图下载失败误说成内容违规？
+4. 对未知错误，是否只显示安全通用提示与诊断编号，而未泄漏 prompt、URL、Base64 或 Provider 原文？
+5. 同一输入连续失败时，是否能依据安全请求摘要和错误 HMAC 判断“同类重复”，但不能反推出输入内容？
