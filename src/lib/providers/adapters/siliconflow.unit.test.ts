@@ -151,7 +151,7 @@ describe('SiliconFlowProvider', () => {
     }
   });
 
-  it.each(['Tongyi-MAI/Z-Image-Turbo', 'baidu/ERNIE-Image-Turbo'])(
+  it.each(['Tongyi-MAI/Z-Image-Turbo', 'OpenMOSS-Team/MOSS-Image'])(
     'does not send batch_size to %s',
     async (model) => {
       mockFetch({ images: [{ url: 'https://cdn.siliconflow.cn/result.png' }] });
@@ -165,6 +165,10 @@ describe('SiliconFlowProvider', () => {
       expect(body).not.toHaveProperty('batch_size');
     },
   );
+
+  it('no longer offers ERNIE-Image-Turbo after its 2026-09-30 retirement', () => {
+    expect(provider.capabilities.has('baidu/ERNIE-Image-Turbo')).toBe(false);
+  });
 
   it('rejects unknown models before sending a request', async () => {
     global.fetch = vi.fn();

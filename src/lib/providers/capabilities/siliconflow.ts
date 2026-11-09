@@ -27,7 +27,6 @@ function imageSpec(
   options: {
     supportsBatchSize: boolean;
     supportsNegativePrompt: boolean;
-    allowedRemoteHosts?: readonly string[];
   },
 ): ProviderModelSpec<SiliconFlowImageProfile> {
   return {
@@ -53,7 +52,7 @@ function imageSpec(
     },
     imageOutput: {
       delivery: 'remote',
-      allowedRemoteHosts: options.allowedRemoteHosts ?? DEFAULT_REMOTE_IMAGE_HOSTS,
+      allowedRemoteHosts: DEFAULT_REMOTE_IMAGE_HOSTS,
     },
   };
 }
@@ -67,12 +66,11 @@ const specs = [
     supportsBatchSize: false,
     supportsNegativePrompt: true,
   }),
-  imageSpec('baidu/ERNIE-Image-Turbo', 'ERNIE-Image-Turbo', {
+  // Launched 2026-11-03 (¥0.30/image). SiliconFlow publishes no per-model
+  // parameter notes yet, so only the shared size/seed contract is declared.
+  imageSpec('OpenMOSS-Team/MOSS-Image', 'MOSS-Image', {
     supportsBatchSize: false,
     supportsNegativePrompt: false,
-    // Verified from a live ERNIE response. Keep this model-specific instead of
-    // broadening the shared SiliconFlow allowlist.
-    allowedRemoteHosts: ['s3.6scloud.com'],
   }),
 ] satisfies readonly ProviderModelSpec<SiliconFlowImageProfile>[];
 

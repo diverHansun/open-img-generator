@@ -11,7 +11,11 @@
 |---|---|---|---|
 | `Tongyi-MAI/Z-Image-Turbo` | 阿里通义 MAI | **¥0.1 / M Tokens** | 6B 文生图，S3-DiT 架构，8 NFEs 快速出图。**初级档最佳候选** |
 | `Tongyi-MAI/Z-Image` | 阿里通义 MAI | **¥0.3 / M Tokens** | 全容量 Transformer，支持 CFG / 负面提示词 / LoRA 训练 |
-| `baidu/ERNIE-Image-Turbo` | 百度 | **¥0.11 / M Tokens** | 8B，8 步快速出图，长文本指令与中文渲染 |
+| `OpenMOSS-Team/MOSS-Image` | OpenMOSS | **¥0.30 / 张** | 2026-11-03 上线；擅长海报、信息图、密集中英文文字排版 |
+
+> `baidu/ERNIE-Image-Turbo` 已于 **2026-09-30 下线**（见[SiliconFlow 更新日志](https://docs.siliconflow.cn/docs/release-notes/overview)），本项目已移除。
+>
+> 同日起 `/v1/images/generations` 不再接受 `batch_size`，多张图需多次调用；生成的图片 URL 有效期 1 小时。
 
 ---
 

@@ -56,7 +56,8 @@ describe('registry', () => {
     expect(provider?.capabilities.has('Kwai-Kolors/Kolors')).toBe(false);
     expect(provider?.capabilities.has('Tongyi-MAI/Z-Image-Turbo')).toBe(true);
     expect(provider?.capabilities.has('Tongyi-MAI/Z-Image')).toBe(true);
-    expect(provider?.capabilities.has('baidu/ERNIE-Image-Turbo')).toBe(true);
+    expect(provider?.capabilities.has('baidu/ERNIE-Image-Turbo')).toBe(false);
+    expect(provider?.capabilities.has('OpenMOSS-Team/MOSS-Image')).toBe(true);
     expect(
       provider?.capabilities.get('Tongyi-MAI/Z-Image')?.supportsNegativePrompt,
     ).toBe(true);

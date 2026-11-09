@@ -25,22 +25,17 @@ describe('remote image URL policy', () => {
     expect(providerRemoteHostRules('doubao', 'unknown-model')).toEqual([]);
   });
 
-  it('accepts ERNIE Image Turbo output from its verified CDN host', () => {
+  it('accepts SiliconFlow output only from the shared SiliconFlow hosts', () => {
     expect(acceptProviderRemoteImage(
       'siliconflow',
-      'baidu/ERNIE-Image-Turbo',
-      'https://s3.6scloud.com/ernie/result.png?signature=redacted',
-    )).toMatchObject({
-      hostname: 's3.6scloud.com',
-      expiresAt: null,
-    });
-  });
-
-  it('does not broaden ERNIE Image Turbo to lookalike CDN hosts', () => {
+      'OpenMOSS-Team/MOSS-Image',
+      'https://sc-maas.oss-cn-shanghai.aliyuncs.com/outputs/result.png',
+    )).toMatchObject({ hostname: 'sc-maas.oss-cn-shanghai.aliyuncs.com' });
+    // The retired ERNIE CDN is no longer declared for any SiliconFlow model.
     expect(() => acceptProviderRemoteImage(
       'siliconflow',
-      'baidu/ERNIE-Image-Turbo',
-      'https://s3.6scloud.com.attacker.example/ernie/result.png',
+      'OpenMOSS-Team/MOSS-Image',
+      'https://s3.6scloud.com/ernie/result.png',
     )).toThrow('not declared');
   });
 
