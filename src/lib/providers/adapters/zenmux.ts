@@ -27,7 +27,10 @@ import {
   buildGeminiImageRequestBody,
   parseGeminiImages,
 } from '../protocols/gemini-content';
-import { parseOpenAiImagesResponse } from '../protocols/openai-images';
+import {
+  applyImagesProviderOptions,
+  parseOpenAiImagesResponse,
+} from '../protocols/openai-images';
 
 type OpenAiImageProfile = Extract<ZenmuxImageProfile, { kind: 'openai-images' }>;
 type GeminiImageProfile = Extract<
@@ -59,11 +62,9 @@ function buildRequestBody(
     size: resolveSize(req, profile),
   };
 
-  for (const [key, value] of Object.entries(req.providerOptions ?? {})) {
-    if (profile.allowedProviderOptions.includes(key)) {
-      body[key] = value;
-    }
-  }
+  applyImagesProviderOptions(body, req.providerOptions, profile.allowedProviderOptions);
+  // The validator only admits `quality` for models that declare tiers.
+  if (req.quality) body.quality = req.quality;
 
   return body;
 }

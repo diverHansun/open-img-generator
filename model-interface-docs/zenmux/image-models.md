@@ -104,6 +104,19 @@ curl https://zenmux.ai/api/v1/images/generations \
 
 ---
 
+## 2026-11-09 追加：GPT Image 2.6 / 2.5
+
+`/api/v1/models` 已列出以下 4 个模型，均走 OpenAI Images 协议（`https://zenmux.ai/api/v1/images/generations`），计价为输入 $5 / 1M tokens：
+
+| model ID | 发布日期 | 本项目接入 |
+|---|---|---|
+| `openai/gpt-image-2.6-sunburst` | 2026-11-05 | 已接入 |
+| `openai/gpt-image-2.6-flare` | 2026-11-05 | 已接入 |
+| `openai/gpt-image-2.5-sunburst` | 2026-09-09 | 已接入 |
+| `openai/gpt-image-2.5-flare` | 2026-09-09 | 已接入 |
+
+本项目沿用 OpenAI 直连的 2.5 尺寸映射（8 种比例）和 6 档 `quality`（`auto` `low` `medium` `high` `xhigh` `max`）。透传 `background`、`moderation`、`output_compression`；`output_format` 只透传 png / jpeg / webp。ZenMux 未说明是否支持 2.6 的 `complexity`，因此不透传。尚未用真实 ZenMux key 实测。
+
 ## 图片模型列表 (共15个)
 
 ### 1. Google: Nano Banana 2 Lite (Gemini 3.1 Flash-Lite Image)

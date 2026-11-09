@@ -4,6 +4,7 @@ import {
   modelCapabilities,
   type ProviderModelSpec,
 } from '../model-spec';
+import { GPT_IMAGE_25_ASPECT_RATIO_SIZES, GPT_IMAGE_QUALITIES } from './openai';
 
 export type ZenmuxImageProfile =
   | Readonly<{
@@ -31,6 +32,39 @@ const OPENAI_IMAGE_PROFILE: ZenmuxImageProfile = {
   },
   allowedProviderOptions: ['background', 'moderation', 'output_format', 'quality'],
 };
+
+// GPT Image 2.5/2.6 keep OpenAI's custom-size rules; the unified `quality`
+// field carries the six rendering tiers.
+const GPT_IMAGE_25_PROFILE: ZenmuxImageProfile = {
+  kind: 'openai-images',
+  defaultSize: '1024x1024',
+  aspectRatioSizes: GPT_IMAGE_25_ASPECT_RATIO_SIZES,
+  allowedProviderOptions: ['background', 'moderation', 'output_format', 'output_compression'],
+};
+
+function gptImageSpec(model: string, displayName: string): ProviderModelSpec<ZenmuxImageProfile> {
+  return {
+    capabilities: {
+      providerId: 'zenmux',
+      model,
+      displayName,
+      modes: ['text-to-image'],
+      maxCount: 4,
+      supportedSizes: Object.values(GPT_IMAGE_25_ASPECT_RATIO_SIZES),
+      supportedAspectRatios: Object.keys(GPT_IMAGE_25_ASPECT_RATIO_SIZES),
+      supportsNegativePrompt: false,
+      supportsSeed: false,
+      supportedQualities: [...GPT_IMAGE_QUALITIES],
+      protocol: 'sync',
+      defaultSize: '1024x1024',
+    },
+    profile: GPT_IMAGE_25_PROFILE,
+    imageOutput: {
+      delivery: 'mixed',
+      allowedRemoteHosts: ['.zenmux.ai', '.openai.com'],
+    },
+  };
+}
 
 const GEMINI_ASPECT_RATIOS = [
   '1:1',
@@ -77,6 +111,11 @@ function geminiSpec(
 }
 
 const specs = [
+  // Listed by /api/v1/models; 2.6 published 2026-11-05, 2.5 on 2026-09-09.
+  gptImageSpec('openai/gpt-image-2.6-sunburst', 'GPT Image 2.6 Sunburst'),
+  gptImageSpec('openai/gpt-image-2.6-flare', 'GPT Image 2.6 Flare'),
+  gptImageSpec('openai/gpt-image-2.5-sunburst', 'GPT Image 2.5 Sunburst'),
+  gptImageSpec('openai/gpt-image-2.5-flare', 'GPT Image 2.5 Flare'),
   {
     capabilities: {
       providerId: 'zenmux',

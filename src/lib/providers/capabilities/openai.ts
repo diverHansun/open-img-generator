@@ -19,18 +19,20 @@ export const GPT_IMAGE_QUALITIES = ['auto', 'low', 'medium', 'high', 'xhigh', 'm
 
 // Custom sizes must be multiples of 16 with a 1:3–3:1 ratio and at least
 // 655,360 pixels; these stay at or near the 1536px standard sizes.
+export const GPT_IMAGE_25_ASPECT_RATIO_SIZES: Readonly<Record<string, string>> = {
+  '1:1': '1024x1024',
+  '3:2': '1536x1024',
+  '2:3': '1024x1536',
+  '4:3': '1280x960',
+  '3:4': '960x1280',
+  '16:9': '1536x864',
+  '9:16': '864x1536',
+  '21:9': '1792x768',
+};
+
 const GPT_IMAGE_25_PROFILE: OpenAiImageProfile = {
   defaultSize: '1024x1024',
-  aspectRatioSizes: {
-    '1:1': '1024x1024',
-    '3:2': '1536x1024',
-    '2:3': '1024x1536',
-    '4:3': '1280x960',
-    '3:4': '960x1280',
-    '16:9': '1536x864',
-    '9:16': '864x1536',
-    '21:9': '1792x768',
-  },
+  aspectRatioSizes: GPT_IMAGE_25_ASPECT_RATIO_SIZES,
   allowedProviderOptions: ['background', 'moderation', 'output_format', 'output_compression'],
 };
 

@@ -169,6 +169,45 @@ describe('ZenmuxProvider', () => {
     });
   });
 
+  it.each([
+    'openai/gpt-image-2.6-sunburst',
+    'openai/gpt-image-2.6-flare',
+    'openai/gpt-image-2.5-sunburst',
+    'openai/gpt-image-2.5-flare',
+  ])('sends %s with the unified quality tier and 2.5 size rules', async (model) => {
+    mockFetch({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ data: [{ b64_json: 'aGVsbG8=' }] }),
+    });
+
+    await provider.submit(
+      makeNormalizedRequest({
+        aspectRatio: '16:9',
+        count: 2,
+        quality: 'xhigh',
+        providerOptions: { output_format: 'gif', background: 'transparent', complexity: 'low' },
+      }),
+      model,
+    );
+
+    expect(provider.capabilities.get(model)?.supportedQualities).toEqual([
+      'auto', 'low', 'medium', 'high', 'xhigh', 'max',
+    ]);
+    const [url, init] = vi.mocked(global.fetch).mock.calls[0] ?? [];
+    expect(String(url)).toBe('https://zenmux.ai/api/v1/images/generations');
+    // gif cannot be stored, and ZenMux does not document 2.6 `complexity`.
+    expect(JSON.parse(String(init?.body))).toEqual({
+      prompt: 'A cat wearing a space helmet',
+      model,
+      n: 2,
+      size: '1536x864',
+      background: 'transparent',
+      quality: 'xhigh',
+    });
+  });
+
   it('rejects unknown models before sending a request', async () => {
     global.fetch = vi.fn();
 
