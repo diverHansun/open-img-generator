@@ -1,9 +1,9 @@
 # OpenAI 官方 Images API 接口文档
 
-> 来源：根据 OpenAI 官方文档整理，整理时间 2026-10-25。
+> 来源：根据 OpenAI 官方文档整理，整理时间 2026-10-25；GPT Image 2.6 于 2026-11-09 补充。
 > - 生图指南：https://developers.openai.com/api/docs/guides/image-generation
 > - API 参考：https://developers.openai.com/api/reference/resources/images
-> - 模型页：https://developers.openai.com/api/docs/models/gpt-image-2.5-sunburst 、https://developers.openai.com/api/docs/models/gpt-image-2.5-flare
+> - 模型页：https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst 、https://developers.openai.com/api/docs/models/gpt-image-2.6-flare 、https://developers.openai.com/api/docs/models/gpt-image-2.5-sunburst 、https://developers.openai.com/api/docs/models/gpt-image-2.5-flare
 >
 > 涉及价格、模型、字段，**接入前请以官方文档为准**。本项目当前只接入文生图（`/v1/images/generations`）。
 
@@ -24,10 +24,22 @@
 
 | 模型 ID | 定位 | 默认快照 |
 |---|---|---|
+| `gpt-image-2.6-sunburst` | 2.6 代，适合细节丰富的构图与编辑（2026-10-28 发布） | `gpt-image-2.6-sunburst`（暂无日期快照） |
+| `gpt-image-2.6-flare` | 2.6 代，适合快速迭代 | `gpt-image-2.6-flare`（暂无日期快照） |
 | `gpt-image-2.5-sunburst` | 最强的生图与编辑模型，适合对编辑精度要求最高的场景 | `gpt-image-2.5-sunburst-2026-09-08` |
 | `gpt-image-2.5-flare` | 速度最快的高质量日常生图模型 | `gpt-image-2.5-flare-2026-09-08` |
 
-两个模型都支持 `/images/generations`、`/images/edits`、Batch；不支持 Chat Completions。
+2.5 两个模型都支持 `/images/generations`、`/images/edits`、Batch；不支持 Chat Completions。2.6 两个模型只支持 `/images/generations` 和 `/images/edits`（模型页标注不支持 Batch）。
+
+### GPT Image 2.6 新增能力
+
+- **`complexity`**：`low` / `medium` / `high`，控制出图前的规划量，不传时默认 `high`；与渲染质量 `quality` 相互独立，不额外收费。复杂度越高延迟越大，也可能引入多余改动；
+- **SVG 输出**：`output_format: "svg"`，要求 `n = 1`，返回的 `b64_json` 是 UTF-8 的 SVG 文本，另按"作者模型"的 token 计费；
+- **GIF 动图输出**：`output_format: "gif"`，配合 `frame_count`（2–16，默认 9）和 `frame_duration_ms`（20–2000，默认 200）；需要开通 GIF 预览权限；
+- **标注引导编辑（markup）**：仅 `/images/edits`，本项目不接；
+- 尺寸规则、价格（图片输出 $30/1M tokens）与 2.5 相同。
+
+**质量档位**：官方 API 参考里只明确写了 2.5 支持 `xhigh` / `max`。2026-11-09 实测：2.6 的 `quality: "xhigh"` 能通过参数校验（报错的是后面的其他字段）；OpenRouter 的模型发现接口也为 2.6 声明了 `auto` … `max` 全部六档。因此本项目对 2.6 同样开放六档。
 
 ### 价格（按 token 计费，两者相同）
 
@@ -115,6 +127,9 @@
 
 ## 本项目接入取舍
 
+- 2.6 与 2.5 四个模型都接入，2.6 排在前面；
+- `complexity` 只对 2.6 开放，通过 `providerOptions.complexity` 透传，界面暂不提供选择（默认 `high`）；
+- `output_format` 只透传 `png` / `jpeg` / `webp`：存储层按文件头只接受这三种位图，`gif` / `svg` 会在出图（已计费）后被拒，所以在请求前就丢弃；
 - 只接文生图；`count` 上限设为 4（官方允许 10），避免 36 MiB 内联响应上限和 180 秒超时；
 - 比例映射到标准尺寸：`1:1` → `1024x1024`，`3:2` → `1536x1024`，`2:3` → `1024x1536`；
 - 开放全部质量档位，界面上选中 `xhigh` / `max` 时给出"较贵、较慢"的提示。

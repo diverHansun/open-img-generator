@@ -1,4 +1,7 @@
-/** Opt-in, billable acceptance: one real image each from xAI and Google. Run after npm run build. */
+/**
+ * Opt-in, billable acceptance: one real image per configured provider. Run
+ * after npm run build. ACCEPT_PROVIDERS=openai,xai limits the run.
+ */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -13,13 +16,17 @@ import sharp from 'sharp';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 nextEnv.loadEnvConfig(root, false);
+const only = new Set((process.env.ACCEPT_PROVIDERS ?? '').split(',').map((id) => id.trim()).filter(Boolean));
 const targets = [
+  // `low` keeps the billable GPT Image check cheap; it still exercises quality.
+  { provider: 'openai', model: 'gpt-image-2.6-flare', quality: 'low', configured: Boolean(process.env.OPENAI_API_KEY) },
   { provider: 'xai', model: 'grok-imagine-image-2.0', configured: Boolean(process.env.XAI_API_KEY) },
   { provider: 'google', model: 'gemini-3.1-flash-image', configured: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_STUDIO_API_KEY) },
 ].filter(({ provider, configured }) => {
+  if (only.size > 0 && !only.has(provider)) return false;
   if (!configured) console.log(`SKIP: ${provider} credential is not configured`);
   return configured;
-}).map(({ provider, model }) => ({ provider, model }));
+}).map(({ provider, model, quality }) => ({ provider, model, quality }));
 if (targets.length === 0) process.exit(0);
 
 const output = path.join(root, 'data', 'provider-acceptance', randomUUID());
@@ -75,8 +82,8 @@ try {
   assert.ok(ready, 'Acceptance server did not become ready');
   sqlite = new Database(path.join(output, 'app.db'), { readonly: true });
   const project = await (await request('/api/projects', { title: 'Provider live acceptance' })).json();
-  const session = await (await request(`/api/projects/${project.id}/sessions`, { title: 'xAI and Google' })).json();
-  for (const target of targets) {
+  const session = await (await request(`/api/projects/${project.id}/sessions`, { title: 'Live providers' })).json();
+  for (const { quality, ...target } of targets) {
     const started = Date.now();
     const result = { ...target, status: 'failed' };
     report.results.push(result);
@@ -84,7 +91,7 @@ try {
       console.log(`Generating one image with ${target.provider} / ${target.model}`);
       const admitted = await (await request('/api/generations', {
         clientRequestId: randomUUID(), sessionId: session.id,
-        targets: [target], count: 1, aspectRatio: '1:1',
+        targets: [target], count: 1, aspectRatio: '1:1', ...(quality ? { quality } : {}),
         prompt: 'A small blue ceramic teapot on a plain cream tabletop, soft studio lighting, no text.',
       })).json();
       result.generationId = admitted.id;

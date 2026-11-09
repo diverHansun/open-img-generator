@@ -36,8 +36,14 @@ describe('OpenAiProvider', () => {
     return { url: String(url), init: init!, body: JSON.parse(init!.body as string) };
   }
 
-  it('declares both GPT Image 2.5 models with every quality tier', () => {
-    for (const model of ['gpt-image-2.5-sunburst', 'gpt-image-2.5-flare']) {
+  it('declares the GPT Image 2.6 and 2.5 models with every quality tier', () => {
+    expect([...provider.capabilities.keys()]).toEqual([
+      'gpt-image-2.6-sunburst',
+      'gpt-image-2.6-flare',
+      'gpt-image-2.5-sunburst',
+      'gpt-image-2.5-flare',
+    ]);
+    for (const model of provider.capabilities.keys()) {
       expect(provider.capabilities.get(model)?.supportedQualities).toEqual([
         'auto', 'low', 'medium', 'high', 'xhigh', 'max',
       ]);
@@ -86,6 +92,31 @@ describe('OpenAiProvider', () => {
     expect(body).not.toHaveProperty('style');
     expect(body.output_format).toBe('webp');
     expect(body.size).toBe('1024x1024');
+  });
+
+  it('passes complexity only to GPT Image 2.6 models', async () => {
+    mockJson(200, { data: [{ b64_json: 'aGk=' }] });
+    await provider.submit(
+      makeNormalizedRequest({ providerOptions: { complexity: 'medium' } }),
+      'gpt-image-2.6-flare',
+    );
+    expect(sentRequest().body.complexity).toBe('medium');
+
+    mockJson(200, { data: [{ b64_json: 'aGk=' }] });
+    await provider.submit(
+      makeNormalizedRequest({ providerOptions: { complexity: 'medium' } }),
+      'gpt-image-2.5-flare',
+    );
+    expect(sentRequest().body).not.toHaveProperty('complexity');
+  });
+
+  it.each(['gif', 'svg'])('drops the unstorable %s output format', async (format) => {
+    mockJson(200, { data: [{ b64_json: 'aGk=' }] });
+    await provider.submit(
+      makeNormalizedRequest({ providerOptions: { output_format: format } }),
+      'gpt-image-2.6-sunburst',
+    );
+    expect(sentRequest().body).not.toHaveProperty('output_format');
   });
 
   it('fails with no_result when the response has no images', async () => {

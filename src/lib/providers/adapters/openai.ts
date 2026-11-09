@@ -10,6 +10,7 @@ import { resolveCredential } from '../../user-config';
 import { resolveSyncImageGenerationTimeoutMs } from '../timeout-policy';
 import { classifyProviderDiagnostic } from '../error-diagnostics';
 import {
+  applyImagesProviderOptions,
   parseOpenAiImagesResponse,
   readOpenAiErrorEnvelope,
 } from '../protocols/openai-images';
@@ -36,9 +37,7 @@ function buildRequestBody(
     size: resolveSize(req, profile),
   };
   if (req.quality) body.quality = req.quality;
-  for (const [key, value] of Object.entries(req.providerOptions ?? {})) {
-    if (profile.allowedProviderOptions.includes(key)) body[key] = value;
-  }
+  applyImagesProviderOptions(body, req.providerOptions, profile.allowedProviderOptions);
   return body;
 }
 

@@ -39,6 +39,8 @@ describe('OpenRouterProvider', () => {
 
   it('lists the seven curated models', () => {
     expect([...provider.capabilities.keys()]).toEqual([
+      'openai/gpt-image-2.6-sunburst',
+      'openai/gpt-image-2.6-flare',
       'openai/gpt-image-2.5-sunburst',
       'openai/gpt-image-2.5-flare',
       'google/gemini-nano-banana-2.1',

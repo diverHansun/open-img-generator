@@ -72,6 +72,8 @@
 
 | 模型 slug | 名称 | 上游 | `n` | 比例 | 分辨率 | 质量 | 其他 | 价格 |
 |---|---|---|---|---|---|---|---|---|
+| `openai/gpt-image-2.6-sunburst` | GPT Image 2.6 Sunburst | OpenAI | 1–10 | 同 2.5 | — | `auto` `low` `medium` `high` `xhigh` `max` | background、output_compression；`output_format` 多了 `gif`（本项目不透传） | 按 token：图片输出 $30/1M |
+| `openai/gpt-image-2.6-flare` | GPT Image 2.6 Flare | OpenAI | 1–10 | 同 2.5 | — | 同上 | 同上 | 同上 |
 | `openai/gpt-image-2.5-sunburst` | GPT Image 2.5 Sunburst | OpenAI | 1–10 | `1:1` `3:2` `2:3` `4:3` `3:4` `16:9` `9:16` `21:9` `auto` | — | `auto` `low` `medium` `high` `xhigh` `max` | background、output_compression；透传 `moderation` | 按 token：图片输出 $30/1M |
 | `openai/gpt-image-2.5-flare` | GPT Image 2.5 Flare | OpenAI | 1–10 | 同上 | — | 同上 | 同上 | 同上 |
 | `google/gemini-nano-banana-2.1` | Nano Banana 2.1 | Google AI Studio | 1 | `1:1` `1:4` `1:8` `2:3` `3:2` `3:4` `4:1` `4:3` `4:5` `5:4` `8:1` `9:16` `16:9` `21:9` | `1K` `2K` `4K` | — | 透传 `cachedContent` | 按 token：图片输出 $30/1M |
@@ -89,7 +91,8 @@
 ## 本项目接入取舍
 
 - 能力表静态写死，不在运行时拉取模型目录；
-- `count` 上限：GPT Image 两个模型按项目统一取 4，Qwen 取 4，其余 1；
+- 2.6 两个模型于 2026-11-09 按发现接口补充；
+- `count` 上限：GPT Image 各模型按项目统一取 4，Qwen 取 4，其余 1；
 - GPT Image 两个模型开放全部质量档位（含 `xhigh` / `max`），选中高档位时界面提示"较贵、较慢"；
 - 只发送端点声明过的参数，避免不同上游对未知参数的处理不一致；
 - 不设置 `provider` 路由，交给 OpenRouter 默认策略。

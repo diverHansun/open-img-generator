@@ -12,7 +12,10 @@ import { modelCapabilityMap, unsupportedModelSubmitResult } from '../model-spec'
 import { resolveCredential } from '../../user-config';
 import { resolveSyncImageGenerationTimeoutMs } from '../timeout-policy';
 import { classifyProviderDiagnostic } from '../error-diagnostics';
-import { parseOpenAiImagesResponse } from '../protocols/openai-images';
+import {
+  applyImagesProviderOptions,
+  parseOpenAiImagesResponse,
+} from '../protocols/openai-images';
 import { mapSyncProviderError, type SyncErrorEnvelope } from '../protocols/sync-errors';
 
 const API_URL = 'https://openrouter.ai/api/v1/images';
@@ -34,9 +37,7 @@ function buildRequestBody(
   }
   if (profile.sendQuality && req.quality) body.quality = req.quality;
   if (profile.sendSeed && req.seed !== undefined) body.seed = req.seed;
-  for (const [key, value] of Object.entries(req.providerOptions ?? {})) {
-    if (profile.allowedProviderOptions.includes(key)) body[key] = value;
-  }
+  applyImagesProviderOptions(body, req.providerOptions, profile.allowedProviderOptions);
   return body;
 }
 

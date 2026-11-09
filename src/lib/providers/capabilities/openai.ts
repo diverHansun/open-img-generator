@@ -10,8 +10,12 @@ export type OpenAiImageProfile = Readonly<{
   allowedProviderOptions: readonly string[];
 }>;
 
-/** Quality tiers documented for GPT Image 2.5; `xhigh` and `max` are slow and costly. */
-export const GPT_IMAGE_25_QUALITIES = ['auto', 'low', 'medium', 'high', 'xhigh', 'max'];
+/**
+ * Quality tiers for GPT Image 2.5 and 2.6; `xhigh` and `max` are slow and
+ * costly. OpenAI documents the two extra tiers for 2.5; OpenRouter's catalog
+ * (synced from OpenAI) declares the same set for 2.6.
+ */
+export const GPT_IMAGE_QUALITIES = ['auto', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 // Custom sizes must be multiples of 16 with a 1:3–3:1 ratio and at least
 // 655,360 pixels; these stay at or near the 1536px standard sizes.
@@ -30,7 +34,18 @@ const GPT_IMAGE_25_PROFILE: OpenAiImageProfile = {
   allowedProviderOptions: ['background', 'moderation', 'output_format', 'output_compression'],
 };
 
-function gptImage25Spec(model: string, displayName: string): ProviderModelSpec<OpenAiImageProfile> {
+// GPT Image 2.6 keeps the 2.5 size rules and adds `complexity` (low/medium/
+// high planning effort, default high) next to the rendering `quality`.
+const GPT_IMAGE_26_PROFILE: OpenAiImageProfile = {
+  ...GPT_IMAGE_25_PROFILE,
+  allowedProviderOptions: [...GPT_IMAGE_25_PROFILE.allowedProviderOptions, 'complexity'],
+};
+
+function gptImageSpec(
+  model: string,
+  displayName: string,
+  profile: OpenAiImageProfile,
+): ProviderModelSpec<OpenAiImageProfile> {
   return {
     capabilities: {
       providerId: 'openai',
@@ -40,22 +55,24 @@ function gptImage25Spec(model: string, displayName: string): ProviderModelSpec<O
       // The API allows 10, but the inline response ceiling and the sync
       // timeout budget are sized for a handful of full-resolution images.
       maxCount: 4,
-      supportedSizes: Object.values(GPT_IMAGE_25_PROFILE.aspectRatioSizes),
-      supportedAspectRatios: Object.keys(GPT_IMAGE_25_PROFILE.aspectRatioSizes),
+      supportedSizes: Object.values(profile.aspectRatioSizes),
+      supportedAspectRatios: Object.keys(profile.aspectRatioSizes),
       supportsNegativePrompt: false,
       supportsSeed: false,
-      supportedQualities: [...GPT_IMAGE_25_QUALITIES],
+      supportedQualities: [...GPT_IMAGE_QUALITIES],
       protocol: 'sync',
-      defaultSize: GPT_IMAGE_25_PROFILE.defaultSize,
+      defaultSize: profile.defaultSize,
     },
-    profile: GPT_IMAGE_25_PROFILE,
+    profile,
     imageOutput: { delivery: 'inline', allowedRemoteHosts: [] },
   };
 }
 
 const specs = [
-  gptImage25Spec('gpt-image-2.5-sunburst', 'GPT Image 2.5 Sunburst'),
-  gptImage25Spec('gpt-image-2.5-flare', 'GPT Image 2.5 Flare'),
+  gptImageSpec('gpt-image-2.6-sunburst', 'GPT Image 2.6 Sunburst', GPT_IMAGE_26_PROFILE),
+  gptImageSpec('gpt-image-2.6-flare', 'GPT Image 2.6 Flare', GPT_IMAGE_26_PROFILE),
+  gptImageSpec('gpt-image-2.5-sunburst', 'GPT Image 2.5 Sunburst', GPT_IMAGE_25_PROFILE),
+  gptImageSpec('gpt-image-2.5-flare', 'GPT Image 2.5 Flare', GPT_IMAGE_25_PROFILE),
 ] satisfies readonly ProviderModelSpec<OpenAiImageProfile>[];
 
 export const openaiModelSpecs = defineProviderModelSpecs(specs);

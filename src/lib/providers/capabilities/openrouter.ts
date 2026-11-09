@@ -4,7 +4,7 @@ import {
   modelCapabilities,
   type ProviderModelSpec,
 } from '../model-spec';
-import { GPT_IMAGE_25_QUALITIES } from './openai';
+import { GPT_IMAGE_QUALITIES } from './openai';
 
 /**
  * Which normalized OpenRouter Image API fields a model's endpoint declares in
@@ -65,15 +65,32 @@ const QWEN_ASPECT_RATIOS = [
   '1:1', '1:2', '1:4', '2:1', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '9:16', '16:9',
 ];
 
-// Snapshot of /api/v1/images/models/{model}/endpoints on 2026-10-25; see
+// Snapshot of /api/v1/images/models/{model}/endpoints on 2026-10-25 (GPT
+// Image 2.6 added 2026-11-09); see
 // model-interface-docs/openrouter/images-api.md.
 const specs = [
+  openRouterSpec({
+    model: 'openai/gpt-image-2.6-sunburst',
+    displayName: 'GPT Image 2.6 Sunburst',
+    maxCount: 4,
+    aspectRatios: GPT_IMAGE_ASPECT_RATIOS,
+    qualities: GPT_IMAGE_QUALITIES,
+    allowedProviderOptions: ['background', 'output_format', 'output_compression'],
+  }),
+  openRouterSpec({
+    model: 'openai/gpt-image-2.6-flare',
+    displayName: 'GPT Image 2.6 Flare',
+    maxCount: 4,
+    aspectRatios: GPT_IMAGE_ASPECT_RATIOS,
+    qualities: GPT_IMAGE_QUALITIES,
+    allowedProviderOptions: ['background', 'output_format', 'output_compression'],
+  }),
   openRouterSpec({
     model: 'openai/gpt-image-2.5-sunburst',
     displayName: 'GPT Image 2.5 Sunburst',
     maxCount: 4,
     aspectRatios: GPT_IMAGE_ASPECT_RATIOS,
-    qualities: GPT_IMAGE_25_QUALITIES,
+    qualities: GPT_IMAGE_QUALITIES,
     allowedProviderOptions: ['background', 'output_format', 'output_compression'],
   }),
   openRouterSpec({
@@ -81,7 +98,7 @@ const specs = [
     displayName: 'GPT Image 2.5 Flare',
     maxCount: 4,
     aspectRatios: GPT_IMAGE_ASPECT_RATIOS,
-    qualities: GPT_IMAGE_25_QUALITIES,
+    qualities: GPT_IMAGE_QUALITIES,
     allowedProviderOptions: ['background', 'output_format', 'output_compression'],
   }),
   openRouterSpec({

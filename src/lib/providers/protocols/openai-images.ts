@@ -13,6 +13,26 @@ const FORMAT_CONTENT_TYPE: Readonly<Record<string, string>> = {
   webp: 'image/webp',
 };
 
+// Shared storage persists only these raster formats (MIME + magic checks);
+// GPT Image 2.6's `gif` and `svg` outputs would be paid for, then rejected.
+const PERSISTABLE_OUTPUT_FORMATS = new Set(['png', 'jpeg', 'webp']);
+
+/**
+ * Copies allowlisted `providerOptions` into an Images request body, dropping
+ * output formats the gallery cannot store.
+ */
+export function applyImagesProviderOptions(
+  body: Record<string, unknown>,
+  options: Record<string, unknown> | undefined,
+  allowedKeys: readonly string[],
+): void {
+  for (const [key, value] of Object.entries(options ?? {})) {
+    if (!allowedKeys.includes(key)) continue;
+    if (key === 'output_format' && !PERSISTABLE_OUTPUT_FORMATS.has(String(value))) continue;
+    body[key] = value;
+  }
+}
+
 function stringField(record: Record<string, unknown>, key: string): string | undefined {
   const value = record[key];
   return typeof value === 'string' && value.length > 0 ? value : undefined;
