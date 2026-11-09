@@ -21,6 +21,13 @@
 | `qwen-image-2.0-pro-2026-06-22` | multimodal sync | 纯文生图 |
 | `wan2.7-image` | multimodal sync | 纯文生图 |
 
+2026-11-09 追加（`/compatible-mode/v1/models` 已列出，实测各出图 1 张通过）：
+
+| model ID | 官方协议形态 | 当前产品接入 |
+|----------|--------------|--------------|
+| `qwen-image-2.0` | multimodal sync，参数同 2.0 Pro | 纯文生图，加速版 |
+| `z-image-turbo` | multimodal sync | 纯文生图；固定 1 张、无反向提示词，不传 `n` / `negative_prompt`，`prompt_extend=false`（开启会按更高价计费）；尺寸取 1024*1024 总像素档推荐值，详见 [z-image-text-2-img.md](z-image-text-2-img.md) |
+
 保留的相邻模型：
 
 - `qwen-image-2.0-pro`：继续使用 Qwen multimodal sync。

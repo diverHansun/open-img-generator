@@ -71,6 +71,17 @@ function buildMultimodalRequestBody(
   model: string,
   profile: QwenImageProfile,
 ): Record<string, unknown> {
+  if (profile.kind === 'z-image-sync') {
+    // Z-Image takes neither `n` nor `negative_prompt`, and prompt rewriting
+    // is billed at a higher rate, so keep it off.
+    const parameters: Record<string, unknown> = {
+      size: resolveSize(req, profile),
+      prompt_extend: false,
+    };
+    if (req.seed !== undefined) parameters.seed = req.seed;
+    return multimodalBody(req, model, parameters);
+  }
+
   const parameters: Record<string, unknown> = {
     size: resolveSize(req, profile),
     n: req.count ?? 1,
@@ -88,6 +99,14 @@ function buildMultimodalRequestBody(
     parameters.thinking_mode = false;
   }
 
+  return multimodalBody(req, model, parameters);
+}
+
+function multimodalBody(
+  req: NormalizedRequest,
+  model: string,
+  parameters: Record<string, unknown>,
+): Record<string, unknown> {
   return {
     model,
     input: {

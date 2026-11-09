@@ -51,6 +51,8 @@ describe('QwenProvider', () => {
     expect(provider.capabilities.get('qwen-image-3.0')?.maxCount).toBe(6);
     expect(provider.capabilities.get('qwen-image-2.0-pro-2026-06-22')?.maxCount).toBe(6);
     expect(provider.capabilities.get('qwen-image-2.0-pro')?.maxCount).toBe(6);
+    expect(provider.capabilities.get('qwen-image-2.0')?.maxCount).toBe(6);
+    expect(provider.capabilities.get('z-image-turbo')?.maxCount).toBe(1);
     expect(provider.capabilities.get('wan2.7-image')?.maxCount).toBe(4);
     expect(provider.capabilities.get('wan2.7-image-pro')?.maxCount).toBe(4);
     for (const model of [
@@ -171,6 +173,7 @@ describe('QwenProvider', () => {
   it.each([
     ['qwen-image-3.0', 'qwen3.png'],
     ['qwen-image-2.0-pro-2026-06-22', 'qwen2-snapshot.png'],
+    ['qwen-image-2.0', 'qwen2-fast.png'],
   ])('submits %s through the Qwen sync profile', async (model, imageName) => {
     mockFetch({
       output: {
@@ -201,6 +204,47 @@ describe('QwenProvider', () => {
           content: [{ text: 'A cat wearing a space helmet' }],
         }],
       },
+    });
+  });
+
+  it('submits Z-Image Turbo with a single image and prompt rewriting off', async () => {
+    mockFetch({
+      output: {
+        choices: [{
+          message: {
+            content: [{ image: 'https://oss.example.com/z-image.png' }, { text: 'prompt' }],
+          },
+        }],
+      },
+    });
+
+    const result = await provider.submit(
+      makeNormalizedRequest({ aspectRatio: '16:9', seed: 3, negativePrompt: 'ignored' }),
+      'z-image-turbo',
+    );
+
+    expect(result).toMatchObject({
+      kind: 'sync',
+      images: [{ url: 'https://oss.example.com/z-image.png', index: 0 }],
+    });
+    expect(provider.capabilities.get('z-image-turbo')).toMatchObject({
+      maxCount: 1,
+      supportsNegativePrompt: false,
+      supportsSeed: true,
+    });
+    const [url, init] = vi.mocked(global.fetch).mock.calls[0] ?? [];
+    expect(url).toBe(
+      'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation',
+    );
+    expect(JSON.parse(String(init?.body))).toEqual({
+      model: 'z-image-turbo',
+      input: {
+        messages: [{
+          role: 'user',
+          content: [{ text: 'A cat wearing a space helmet' }],
+        }],
+      },
+      parameters: { size: '1280*720', prompt_extend: false, seed: 3 },
     });
   });
 

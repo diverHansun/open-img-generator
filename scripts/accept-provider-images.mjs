@@ -22,6 +22,8 @@ const targets = [
   { provider: 'openai', model: 'gpt-image-2.6-flare', quality: 'low', configured: Boolean(process.env.OPENAI_API_KEY) },
   { provider: 'xai', model: 'grok-imagine-image-2.0', configured: Boolean(process.env.XAI_API_KEY) },
   { provider: 'google', model: 'gemini-3.1-flash-image', configured: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_STUDIO_API_KEY) },
+  { provider: 'qwen', model: 'z-image-turbo', configured: Boolean(process.env.DASHSCOPE_API_KEY) },
+  { provider: 'qwen', model: 'qwen-image-2.0', configured: Boolean(process.env.DASHSCOPE_API_KEY) },
 ].filter(({ provider, configured }) => {
   if (only.size > 0 && !only.has(provider)) return false;
   if (!configured) console.log(`SKIP: ${provider} credential is not configured`);
@@ -109,22 +111,43 @@ try {
       assert.equal(detail.images.length, 1);
       const image = detail.images[0];
       const row = sqlite.prepare('SELECT * FROM images WHERE id = ?').get(image.id);
-      assert.equal(row.source_kind, 'managed');
-      assert.equal(row.remote_url, null);
-      assert.ok(row.storage_path);
-      const imagePath = path.resolve(environment.LOCAL_STORAGE_DIR, row.storage_path);
-      assert.ok(imagePath.startsWith(`${environment.LOCAL_STORAGE_DIR}${path.sep}`));
-      const bytes = fs.readFileSync(imagePath);
+      let bytes;
+      if (row.source_kind === 'remote') {
+        // Remote-delivery providers keep a signed CDN reference until the user
+        // favorites the image; the API redirects to that declared host.
+        assert.ok(row.remote_url);
+        assert.equal(row.storage_path, null);
+        const redirect = await fetch(`${origin}/api/images/${image.id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          redirect: 'manual',
+          signal: AbortSignal.timeout(30_000),
+        });
+        assert.equal(redirect.status, 302);
+        const location = new URL(redirect.headers.get('location') ?? '');
+        assert.equal(location.protocol, 'https:');
+        // Fetch like an <img> would: no app headers, which signed CDN URLs reject.
+        const cdn = await fetch(location, { signal: AbortSignal.timeout(60_000) });
+        assert.ok(cdn.ok, `CDN download: HTTP ${cdn.status}`);
+        bytes = Buffer.from(await cdn.arrayBuffer());
+      } else {
+        assert.equal(row.source_kind, 'managed');
+        assert.equal(row.remote_url, null);
+        assert.ok(row.storage_path);
+        const imagePath = path.resolve(environment.LOCAL_STORAGE_DIR, row.storage_path);
+        assert.ok(imagePath.startsWith(`${environment.LOCAL_STORAGE_DIR}${path.sep}`));
+        bytes = fs.readFileSync(imagePath);
+        for (const endpoint of [`/api/images/${image.id}`, `/api/images/${image.id}/download`]) {
+          const response = await request(endpoint);
+          assert.equal(response.headers.get('content-type')?.split(';')[0], row.content_type);
+          assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+        }
+        assert.equal(bytes.length, row.size_bytes);
+        result.imagePath = imagePath;
+      }
       const metadata = await sharp(bytes).metadata();
       assert.ok(metadata.width > 0 && metadata.height > 0);
-      for (const endpoint of [`/api/images/${image.id}`, `/api/images/${image.id}/download`]) {
-        const response = await request(endpoint);
-        assert.equal(response.headers.get('content-type')?.split(';')[0], row.content_type);
-        assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
-      }
-      assert.equal(bytes.length, row.size_bytes);
       Object.assign(result, {
-        status: 'passed', imageId: image.id, imagePath, bytes: bytes.length,
+        status: 'passed', imageId: image.id, delivery: row.source_kind, bytes: bytes.length,
         width: metadata.width, height: metadata.height,
         sha256: createHash('sha256').update(bytes).digest('hex'),
       });
