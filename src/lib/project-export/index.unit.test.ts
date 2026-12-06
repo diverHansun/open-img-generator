@@ -92,6 +92,8 @@ describe('project export snapshot', () => {
     expect(session?.generations[0]).toMatchObject({
       id: 'generation-completed',
       prompt: 'Completed image prompt',
+      inputs: [],
+      jobs: [expect.objectContaining({ sentPrompt: null })],
       images: [
         {
           id: 'image-completed',

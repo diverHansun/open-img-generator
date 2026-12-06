@@ -22,7 +22,7 @@ registry ──→ adapter(s) ──→ http-client
 |--------|------|
 | **types** | 定义模块内外的共享数据结构：NormalizedRequest、SubmitResult、ProviderCapabilities 等。是整个系统与厂商之间的"通用语言"。 |
 | **registry** | 按 env key 判断启用状态，懒初始化 adapter 实例，对外提供 `listEnabled()` 与 `getById(id)`。是模块唯一对外入口（除 types 导出外）。 |
-| **adapter** | 每家厂商一个文件，实现 ImageProvider 契约：请求翻译、HTTP 调用、响应解析。当前已含 `fal.ts`、`zenmux.ts`、`siliconflow.ts`、`zhipu.ts`、`doubao.ts`、`qwen.ts` 与独立 Kling `kling.ts`。 |
+| **adapter** | 每家厂商一个文件，实现 ImageProvider 契约：请求翻译、HTTP 调用、响应解析。adapter 与私有 ModelSpec 按 ProviderId 对应。 |
 | **model-spec** | 仅 providers 内部使用的最小泛型与投影 helper；每家 Provider 在自己的 capabilities 文件中维护私有强类型 profile，公开目录只获得 `ProviderCapabilities`。 |
 | **http-client** | 封装 fetch 调用：caller deadline、默认超时、manual redirect、2 MiB 流式 JSON 上限与统一错误元数据。具体 API key 由 adapter 读取 `env > user-config` 后传入；adapter 不直接裸调 fetch。 |
 | **timeout-policy** | 解析同步生图完整响应的有界预算；四个 sync adapter 共用 180 秒上限，避免在 adapter 内分散读取环境变量。 |
@@ -83,18 +83,17 @@ src/lib/providers/
 ├── timeout-policy.ts         # sync 生图 submit 的共享三分钟预算
 ├── endpoint-policy.ts       # 受信 base / task ID / exact-origin 动态 URL
 ├── model-spec.ts            # 私有 ModelSpec 定义、capabilities 投影、未知模型安全失败
+├── model-spec-index.ts      # getModelSpec(provider, model) 供媒体处理读取私有限制
 ├── adapters/
 │   ├── fal.ts               # fal.ai async queue adapter
 │   ├── zenmux.ts            # ZenMux sync OpenAI Images + Gemini generateContent adapter
 │   ├── siliconflow.ts        # SiliconFlow sync image generations adapter
-│   ├── zhipu.ts              # Zhipu GLM-Image sync adapter
 │   ├── doubao.ts              # Doubao/Ark Seedream sync adapter
 │   └── qwen.ts                # Qwen Image/Wan DashScope sync + async adapter
 └── capabilities/
     ├── fal.ts               # fal 各 model 的 capabilities 声明
     ├── zenmux.ts            # zenmux 各 model 的 capabilities 声明
     ├── siliconflow.ts        # SiliconFlow 各 model 的 capabilities 声明
-    ├── zhipu.ts              # Zhipu 各 model 的 capabilities 声明
     ├── doubao.ts              # Doubao 各 model 的 capabilities 声明
     └── qwen.ts                # Qwen 各 model 的 capabilities 声明
 ```
@@ -124,7 +123,7 @@ src/lib/providers/
 
 ### 4.1.1 同步与异步的 timeout 边界
 
-ZenMux（OpenAI Images 与 Gemini `generateContent`）、SiliconFlow、智谱、Doubao、Qwen `multimodal-sync` 与 Wan `wan-multimodal-sync` 模型的 `submit()` 成功响应本身承载完整图片，统一使用 `SYNC_IMAGE_GENERATION_TIMEOUT_MS`：默认 180 秒、只接受不大于 180 秒的正整数毫秒，非法配置回退默认值。fal、Wan `multimodal-async` profile 与 Kling 的 submit 仅创建远端 task，继续使用 HTTP helper 的 30 秒 submit / 15 秒 poll 默认值。任何已进入网络的 submit 超时仍是 `unknown`，由 job-engine 终态收口，绝不自动重放。
+ZenMux（OpenAI Images 与 Gemini `generateContent`）、SiliconFlow、Doubao、Qwen `multimodal-sync` 与 Wan `wan-multimodal-sync` 模型的 `submit()` 成功响应本身承载完整图片，统一使用 `SYNC_IMAGE_GENERATION_TIMEOUT_MS`：默认 180 秒、只接受不大于 180 秒的正整数毫秒，非法配置回退默认值。fal、Wan `multimodal-async` profile 的 submit 仅创建远端 task，继续使用 HTTP helper 的 30 秒 submit / 15 秒 poll 默认值。任何已进入网络的 submit 超时仍是 `unknown`，由 job-engine 终态收口，绝不自动重放。
 
 Fal 的 Banana、GPT Image 和 FLUX 私有 profile 各自声明允许字段。未知 `providerOptions` 不再透传；原版/Lite Banana 不发送 `resolution`，GPT Image 1/1.5/2 分别维护尺寸、质量、背景和输出格式差异，FLUX Pro/Flex 不伪造 `num_images`，Klein `4b` 与 `4b/base` 分别表示 distilled 与 full-CFG 方言。
 
@@ -144,11 +143,9 @@ NormalizedRequest 中含 `providerOptions?: Record<string, unknown>`，各 adapt
 | **当前: 松散透传** | 类型安全弱 | 不需要为每家厂商特技改 NormalizedRequest 核心字段 |
 | 放弃: 强类型 per-provider 请求 | 类型安全强 | 每增一家厂商需改核心类型，违反 Goal #1 |
 
-### 4.4 Provider 分批接入
+### 4.4 图生图接入
 
-当前已完成 Batch 1（SiliconFlow、智谱）、Batch 2（Doubao/Ark、Qwen/DashScope）与 Batch 3（Kling 独立 API）。Qwen/Wan 按 ModelSpec 支持 multimodal sync 与 Wan multimodal async；本批不再支持 Qwen legacy text2image 协议。Kling 仍是创建任务 + poll 异步流程。Kling 标准图片端点单次最多 1 张参考图、最多 9 张结果，标准协议没有远程取消端点。
-
-Kling adapter 使用 `https://api-singapore.klingai.com`（可由 `KLING_BASE_URL` 覆盖），`POST/GET /v1/images/generations`，Bearer `KLING_API_KEY`；不复用 DashScope 鉴权或 URL。标准端点没有远程 cancel，因此取消由 job-engine 本地标记兜底。
+Seedream、OpenAI、OpenRouter、Google 在已有 adapter 内翻译输入图片。模型能力、数量与传输约束见 [providers 数据模型](data-model.md#32-providermode)。图片校验、转码与缩放由 media-input 在派发前统一完成。
 
 ### 4.5 公开宽高比 vs 厂商 size 枚举
 

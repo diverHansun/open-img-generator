@@ -99,7 +99,8 @@
 | provider_handle | TEXT NULL | JSON 序列化的 JobHandle（async 厂商） |
 | error | TEXT NULL | JSON 序列化的 ProviderError |
 | phase | TEXT NOT NULL | 内部恢复阶段：`queued` / `dispatching` / `polling` / `storing` / `cancelling` / `terminal` / `outcome_unknown`；不直接暴露给 API |
-| request_snapshot | TEXT NULL | 已校验、版本化、target-specific `NormalizedRequest` JSON；仅供恢复 dispatch，终态清理 |
+| request_snapshot | TEXT NULL | 已校验、版本化、target-specific `QueuedRequest` JSON；仅供恢复 dispatch，终态清理 |
+| sent_prompt | TEXT NULL | 图生图任务的实际发送文本，终态后保留 |
 | request_snapshot_version | INTEGER NULL | request snapshot 格式版本；未知版本禁止 dispatch |
 | result_snapshot | TEXT NULL | 短期图片 refs；仅有界远端 URL 或 opaque `staging:<uuid>`，终态/取消清理；禁止 raw data URL/Base64 |
 | attempt_count | INTEGER NOT NULL | 当前 phase 已发生的 retryable failure 数；D2 仅用于 poll/cancel，成功/phase 切换/终态归零 |
@@ -183,15 +184,16 @@
 | `negativePrompt` | 是 | 是 | 是 → 对应 job 的 request snapshot（非独立列） |
 | `seed` | 是 | 是 | 是 → 仅支持该能力 target 的 request snapshot |
 | `providerOptions` | 是 | 是 | 是 → 对应 job 的 request snapshot（有界白名单 JSON） |
-| `referenceImages` | 是 | 是 | 是 → 对应 job 的 request snapshot（有界字符串数组） |
+| `inputs` | 来源、ID、编号、角色 | 派发时解析为 `inputImages` | `generation_inputs` 留存历史，v2 快照按发送顺序保存引用 |
+| `roleNote` | 可选布尔值，默认 true | 合入 prompt | 仅保存拼装结果，图生图 job 写入 `sent_prompt` |
 
 数据流（输入侧）：
 
 ```
 POST /api/generations { clientRequestId, prompt, targets[], aspectRatio, count, seed, ... }
   → 校验参数与每 target capabilities，prompt.process
-  → 构造每 target 的 NormalizedRequest，写入 versioned request_snapshot
-  → 同一 admission transaction 写 generation / jobs / snapshots / Session touch
+  → 构造每 target 的 QueuedRequest，写入 versioned request_snapshot
+  → 同一 admission transaction 写 generation / jobs / snapshots / generation_inputs / Session touch
   → 202；事务外 worker 按 phase/lease 读取 snapshot 并 providers.submit
   → job 进入终态时清理 request_snapshot（而非把原始参数留给 History/UI）
 ```
@@ -203,7 +205,7 @@ POST /api/generations { clientRequestId, prompt, targets[], aspectRatio, count, 
 | 层次 | 结构 | 负责模块 | 持久化边界 |
 |------|------|----------|------------|
 | API 入参 | `SubmitGenerationParams` | job-engine | 不保存原始 body；只用作 admission/hash/校验 |
-| 厂商无关请求 | `NormalizedRequest` | providers | 每 target 的 validated versioned snapshot 短期保存，供恢复 dispatch |
+| 厂商无关请求 | `NormalizedRequest` | providers | 仅派发时含输入图片字节，持久化快照使用 QueuedRequest |
 | 厂商无关响应 | `SubmitResult` / `PollResult` | providers | 解析后仅把 handle 或 result snapshot 所需白名单字段保存 |
 | 单张临时图片 | `ProviderImageRef` | providers | storing 期间保存有界 URL 或 opaque staging ref，终态清理 |
 | async 句柄 | `JobHandle` | providers | `generation_jobs.provider_handle`，任务进行中/远端取消需要 |
@@ -211,7 +213,7 @@ POST /api/generations { clientRequestId, prompt, targets[], aspectRatio, count, 
 | API 出参 | `GenerationView` | job-engine | 不含任何 request/result snapshot |
 | 能力声明 | `ProviderCapabilities` | providers | 不写入 generation job |
 
-request snapshot 版本 1 只允许 `prompt/mode/width/height/aspectRatio/count/negativePrompt/seed/referenceImages/providerOptions`；有 JSON 深度、键数、数组、字符串和总字节上限。未知版本、非法字段或损坏内容不能触发 Provider dispatch，须安全终结 job。
+新任务写版本 2。快照包含发送 prompt、白名单参数和输入引用，图片字节、存储路径及角色说明开关不入库。版本 1 继续解析以回收已付费异步结果；旧参考图列表非空时仅拒绝再次派发。旧版字段包括 `prompt/mode/width/height/aspectRatio/count/negativePrompt/seed/referenceImages/providerOptions`；有 JSON 深度、键数、数组、字符串和总字节上限。未知版本、非法字段或损坏内容不能触发 Provider dispatch，须安全终结 job。
 
 ### 3.2 厂商原生 wire format（HTTP 请求体/响应体）
 
@@ -230,7 +232,7 @@ adapter 负责 `NormalizedRequest` ↔ 厂商 JSON 的双向翻译；此层结�
 | admission 身份 | generations | `client_request_id`, `request_hash` | 同一用户意图只接纳一次；同 key 异内容冲突 |
 | 输入: prompt | generations | `prompt` | 已过 prompt 模块处理的最终 prompt |
 | 输入: targets 中 provider + model | generation_jobs | `provider`, `model` | 每 target 一行 |
-| 输入: 恢复 dispatch 所需参数 | generation_jobs | `request_snapshot`, `request_snapshot_version` | capability 裁剪后的 `NormalizedRequest`；不等同原始 body；终态清理 |
+| 输入: 恢复 dispatch 所需参数 | generation_jobs | `request_snapshot`, `request_snapshot_version` | 含有序输入引用的 v2 `QueuedRequest`；不等同原始 body；终态清理 |
 | 输出: async 句柄 | generation_jobs | `provider_handle` | JobHandle JSON，任务进行中及远端 cancel 需要 |
 | 输出: 待转存图片 refs | generation_jobs | `result_snapshot` | 有界远端 ref 或 `staging:<uuid>`；禁止 raw data URL/Base64；终态清理 |
 | 输出: 持久化图片 | images | `storage_path`, `width`, `height`, `content_type`, `size_bytes` | 转存后的本地资产 |
@@ -323,7 +325,7 @@ src/lib/db/
 - 表覆盖: projects / sessions / generations / jobs / images / favorites / model_preferences
 - generation_jobs 支持 1:N 扇出（由 `targets[]` 决定行数）
 - **project_id / session_id 均为 NOT NULL**（2026-07-16；旧「独立生成」作废）
-- 每个 target 只短期持久化版本化、白名单 `NormalizedRequest` snapshot（可含 width/count/seed 等），不是原始 POST body；job 终态清理 snapshot
+- 每个 target 只短期持久化版本化、白名单 `QueuedRequest` snapshot（可含 width/count/seed 等），不是原始 POST body；job 终态清理 snapshot
 - `phase` / 物理 lease-due 列 / cancellation marker 支持默认 worker 与详情辅助的可恢复推进；公开 API 仍只暴露五种 status
 - inline data 只以 25 MiB、MIME/magic-byte 校验后的 opaque staging ref 进入 result snapshot；远端 URL 在 storage 下载边界执行逐跳安全策略
 - 字段与 library / job-engine dfd-interface 一致

@@ -14,9 +14,9 @@
 
 - durable admission：单 target 与多 target 在一个 transaction 写 N jobs、`phase=queued`、request snapshot 与 Session touch；POST 不调用 Provider。
 - `clientRequestId`：同 key 同 payload replay、同 key 异 payload 409、并发 admission 只保留一条 generation。
-- 每 target 校验（aspectRatio、sync count=1、negativePrompt、image-to-image/referenceImages）。
+- 每 target 校验（aspectRatio、模型出图上限、negativePrompt、图生图 inputs、roleNote 与项目归属）。
 - request snapshot：按 capability 裁剪后的显式 pick、版本/字段/深度/字节上限；未知版本或损坏 snapshot 不得 dispatch。
-- seed：不支持的 target 省略；支持的 target 传入并被 snapshot 恢复。
+- seed：任一 target 不支持则整单拒绝；支持时通过 snapshot 恢复。
 - phase state machine：合法迁移、public status 单调、dispatch 崩溃窗口进入 `outcome_unknown` 而非 replay。
 - worker/getGeneration：worker 默认可启动；worker 与详情复用 `advance`；详情只辅助 due 且无有效 lease 的 job。
 - 部分失败隔离（一 job failed 不影响另一 job completed）。
@@ -47,13 +47,13 @@
 | 同 clientRequestId、同 payload | 返回同一 generation、`replayed=true`；不新增 job，不重复 dispatch |
 | 同 clientRequestId、异 payload | 409 `IDEMPOTENCY_KEY_REUSED`；既有 job 不变 |
 | session 不存在 | ValidationError；无 generation |
-| sync count=2 | ValidationError |
+| count 超过模型上限 | ValidationError |
 
 ### 2.2 Admission — 扇出与 snapshot
 
 | 场景 | 预期 |
 |------|------|
-| targets=[fal, zenmux]，aspectRatio=1:1 | 1 gen + 2 queued jobs；每 job 有独立 version=1 snapshot；公开状态 pending |
+| targets=[fal, zenmux]，aspectRatio=1:1 | 1 gen + 2 queued jobs；每 job 有独立 version=2 snapshot；公开状态 pending |
 | targets 为空 | ValidationError |
 | targets 重复 (provider,model) | ValidationError |
 | aspectRatio=16:9（zenmux 不支持） | ValidationError；无库记录 |
@@ -64,7 +64,7 @@
 
 | 场景 | 预期 |
 |------|------|
-| seed=42，targets 含 fal+zenmux | fal 的 snapshot/dispatch request 含 seed；zenmux 的不含 seed；整单不 400 |
+| seed=42，targets 含 fal+zenmux | 若所选 ZenMux 模型不支持 seed，则整单返回 400 |
 
 ### 2.4 Worker / detail — 多 job 推进
 
@@ -73,7 +73,10 @@
 | 默认 worker 启动 | 未设置 `JOB_WORKER_ENABLED` 时启动；设为 `false` 时不启动 |
 | due jobs 超过 `WORKER_BATCH_SIZE` | worker 分页 drain 全部 due rows；每页 Promise 数有界，batch 不拒绝 target |
 | 两个 due async polling job，mock 均 completed | 各自切 storing、完成转存，聚合 completed |
-| queued job | worker 先记录 dispatch lease，才调用 provider.submit；sync ref 进入 storing，async handle 进入 polling |
+| inputs 非空的 queued job | 详情 GET 跳过；worker 满额跳过且不占租约；拿到名额后占租约，准备结束复查取消，provider.submit 返回后释放 |
+| 准备图片失败 | 缺文件与坏图分别返回 INPUT_IMAGE_UNAVAILABLE、INPUT_IMAGE_INVALID 及编号；临时 I/O 或 120 秒超时走重试，均无上游调用 |
+| v1 排队任务含旧参考图 | 拒绝派发，已付费异步结果仍可回收 |
+| 无输入图的 queued job | worker 先记录 dispatch lease，才调用 provider.submit；sync ref 进入 storing，async handle 进入 polling |
 | job 尚未 due 或有有效 lease | worker 和详情 GET 均跳过，不发 Provider 调用 |
 | worker disabled 后详情 GET | 仅当 due/lease 可 claim 才可辅助推进，不 force poll |
 | generation 已全部终态 | 不调用外部工作 |

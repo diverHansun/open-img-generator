@@ -5,7 +5,7 @@
 > - API 参考：https://developers.openai.com/api/reference/resources/images
 > - 模型页：https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst 、https://developers.openai.com/api/docs/models/gpt-image-2.6-flare 、https://developers.openai.com/api/docs/models/gpt-image-2.5-sunburst 、https://developers.openai.com/api/docs/models/gpt-image-2.5-flare
 >
-> 涉及价格、模型、字段，**接入前请以官方文档为准**。本项目文生图走 `/v1/images/generations`，图生图与标注编辑走 `/v1/images/edits`（Branch 1 Stage 1d 接图生图，Branch 2 Stage 2c 接 `markup`）。
+> 涉及价格、模型、字段，**接入前请以官方文档为准**。本项目文生图走 `/v1/images/generations`，图生图与标注编辑走 `/v1/images/edits`（图生图已接入，标注字段留给 Branch 2）。
 
 ## 接入范围
 
@@ -139,9 +139,11 @@
 
 ## 本项目接入取舍
 
+本应用将每张编码后的 data URL 限在 10 MiB。上游对整个 JSON 请求体的大小限制仍待核实。
+
 - 2.6 与 2.5 四个模型都接入，2.6 排在前面；
 - `complexity` 只对 2.6 开放，通过 `providerOptions.complexity` 透传，界面暂不提供选择（默认 `high`）；
 - `output_format` 只透传 `png` / `jpeg` / `webp`：存储层按文件头只接受这三种位图，`gif` / `svg` 会在出图（已计费）后被拒，所以在请求前就丢弃；
-- 文生图走 `/v1/images/generations`，有输入图时走 `/v1/images/edits`（`images: [{ image_url: dataUrl }]`，最多 16 张），带标注时追加 `markup: { image_url: dataUrl }`（不传 `mask`）；`count` 上限设为 4（官方允许 10），避免 36 MiB 内联响应上限和 180 秒超时；
+- 文生图走 `/v1/images/generations`，有输入图时走 `/v1/images/edits`（`images: [{ image_url: dataUrl }]`，最多 16 张），本阶段仅声明标注能力，后续标注阶段再发送 `markup`；`count` 上限设为 4（官方允许 10），避免 36 MiB 内联响应上限和 180 秒超时；
 - 比例映射到标准尺寸：`1:1` → `1024x1024`，`3:2` → `1536x1024`，`2:3` → `1024x1536`；
 - 开放全部质量档位，界面上选中 `xhigh` / `max` 时给出"较贵、较慢"的提示。

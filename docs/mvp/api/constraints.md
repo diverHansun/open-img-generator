@@ -5,7 +5,7 @@
 > 修订说明: 2026-07-15 扇出 targets[]、多 job 聚合、poll lease、公开宽高比
 > 修订说明: 2026-07-16 sessionId 必填；Project/Favorite/ModelPrefs 路由；取消零散 Session
 > 修订说明: 2026-07-16 §14–§16 页面矩阵、DTO、prefs 默认全开、迁移（后端契约锁定）
-> 修订说明: 2026-07-16 Kling 独立 adapter、加密 user-config、取消/worker/限流、可选单用户 auth、图片清理
+> 修订说明: 2026-07-16 加密 user-config、取消/worker/限流、可选单用户 auth、图片清理
 > 修订说明: 2026-07-20 D1/D2 durable admission、phase/lease lifecycle、默认 worker、原子取消、inline staging 与持久化 poll/cancel retry
 
 本文档闭合并行审查中发现的运行时语义缺口。编码时必须遵守。
@@ -30,7 +30,7 @@
 
 ## 2. 客户端 poll 契约（含扇出）
 
-**所有** target（包含 sync Provider）均不会在 POST 后同步等待完成。POST 只在同一 transaction 内完成 durable admission，返回 `202 Accepted`；Provider submit、poll、图片转存和远端 cancel 由 phase/lease lifecycle 推进。详情 `GET /api/generations/:id` 是 worker 被明确关闭时的恢复触发器，但仍严格遵守已持久化的 due time 与 lease；History/Session/Generation 列表全部只读。后台 worker 默认启动，只有 `JOB_WORKER_ENABLED=false` 才关闭。
+**所有** target（包含 sync Provider）均不会在 POST 后同步等待完成。POST 只在同一 transaction 内完成 durable admission，返回 `202 Accepted`；Provider submit、poll、图片转存和远端 cancel 由 phase/lease lifecycle 推进。带输入的 queued job 仅由 worker 派发；其余可由详情 `GET /api/generations/:id` 辅助推进，但仍严格遵守已持久化的 due time 与 lease；History/Session/Generation 列表全部只读。后台 worker 默认启动，只有 `JOB_WORKER_ENABLED=false` 才关闭。
 
 | 项 | 建议值 |
 |----|--------|
@@ -57,11 +57,10 @@ sync Provider 与 async Provider 共享 admission → dispatch → storing 生�
 
 | 约束 | 值 |
 |------|-----|
-| MVP sync target count 上限 | **1**（该 target 的 count>1 → 400） |
+| 出图张数 | 每个目标独立校验 maxCount；图生图还需满足 imageInput.maxCount（若声明） |
 | provider submit 超时 | Provider HTTP client 默认 30s，并遵守 caller deadline；重试按 E1 disposition policy |
 | 单张 storage 下载超时 | 60s；HTTPS/DNS/IP/manual redirect、25 MiB 流式、MIME/magic-byte 由 storage 强制 |
 | 多 sync target | 各 job 独立排队/claim；POST 始终只等待 admission transaction |
-| async target | 不受 sync count=1 限制，仍受 capabilities.maxCount |
 
 ---
 
@@ -145,7 +144,7 @@ HTTP dispatch（provider.submit）在创建事务**提交之后**。
 |----------|------|-----------|
 | ValidationError（含非法 targets / 不支持的 aspectRatio） | 400 | `{ "error": "..." }` |
 | NotFoundError | 404 | `{ "error": "Not found" }` |
-| 单/多 job provider 失败（已落库） | 201 | `{ "id", "status": <聚合>, "links" }` |
+| 单/多 job provider 失败（已落库） | 详情 GET 200 | `jobs[].error` 和生成的聚合状态 |
 | StorageError（某 job 转存） | GET 200 | URL/MIME/magic/本地写入错误终态失败；网络、超时、429/5xx、短读按 `download` 策略（最多 3 次调用、60s 预算）重试，穷尽后 failed；聚合见 §8 |
 
 ---
@@ -155,7 +154,9 @@ HTTP dispatch（provider.submit）在创建事务**提交之后**。
 ```json
 {
   "prompt": "string",
-  "targets": [{ "provider": "fal", "model": "fal-ai/flux/schnell" }],
+  "clientRequestId": "48541055-9bac-471f-839e-f5ad2c04c793",
+  "mode": "image-to-image",
+  "targets": [{ "provider": "doubao", "model": "doubao-seedream-4-0-250828" }],
   "sessionId": "required-uuid",
   "width": null,
   "height": null,
@@ -163,7 +164,8 @@ HTTP dispatch（provider.submit）在创建事务**提交之后**。
   "count": 1,
   "seed": null,
   "negativePrompt": null,
-  "referenceImages": null
+  "inputs": [{ "number": 1, "role": "main", "source": "uploaded", "id": "upload-id" }],
+  "roleNote": true
 }
 ```
 
@@ -171,9 +173,11 @@ HTTP dispatch（provider.submit）在创建事务**提交之后**。
 - **Breaking (2026-07-16)**: `sessionId` **必填**；缺失或指向不存在 session → 400。Session 必须已属于某 Project（由 library 创建时保证）。
 - `aspectRatio` 为公开比；必须被**每一个** target 的 `supportedAspectRatios` 包含，否则 400。
 - `width` 与 `height` 必须同时提供，且必须是正整数；两者优先于 `aspectRatio` 交给各 adapter 翻译。
-- 可选字段显式传 `null` 时按未设置处理；客户端也可以直接省略这些字段。
-- `seed`：对不支持的 target 在 NormalizedRequest 中省略，不因此 400。
-- `mode: "image-to-image"` 时必须提供至少一张 `referenceImages`；adapter 再按各厂商协议翻译（Kling 标准端点最多一张）。
+- 可省略未设置的可选参数。`inputs` 若传必须是数组，`roleNote` 若传必须是布尔值。
+- `seed`：任一目标不支持请求的 seed 时，整单返回 400。
+- 图生图需显式传 `mode: "image-to-image"` 与非空 `inputs`。编号为不重复的正整数，角色为 `main`（至多一张）或 `reference`，来源为 `uploaded` 或 `generated`。同一来源和 ID 只能用一次，所有图均须属于当前会话的项目并已存入本地。
+- 各目标的 `imageInput.maxImages` 限制输入张数，出图上限取模型 `maxCount` 和可选 `imageInput.maxCount` 的较小值。未指定尺寸或比例时，按主图为各目标独立选最接近的公开比例。发送顺序为主图优先，参考图按编号升序；`roleNote` 默认开启。
+- 文生图、视频及省略 mode 时均拒绝非空输入。旧字段 `referenceImages`（包括空数组）和非空 `annotations` 返回 400；字段错误可含 `details.field`、`details.reason` 和正整数 `details.inputNumber`。
 
 ---
 
@@ -187,21 +191,22 @@ HTTP dispatch（provider.submit）在创建事务**提交之后**。
 | GET/POST | `/api/projects/:id/sessions` | 列出 / 在该 Project 下创建 Session |
 | GET | `/api/sessions/:id` | Session 元数据；`?include=generations` 时附带该 session 下 generations（**只读，不推进 poll**） |
 | PATCH | `/api/sessions/:id` | 更新 title |
-| POST | `/api/sessions/:id/move` | body `{ "toProjectId": "..." }`；Session **MVP 不提供 DELETE** |
+| DELETE | `/api/sessions/:id` | 删除会话；进行中的生成会阻止删除 |
+| POST | `/api/sessions/:id/move` | body `{ "toProjectId": "..." }`；目标项目必须存在 |
 | GET | `/api/generations` | **列表**；query 见 §14.2；**默认不推进 poll** |
-| GET | `/api/generations/:id` | 详情（完整 GenerationView）+ 尝试推进当前 due 且未被有效 lease 占用的 lifecycle job；worker 关闭时作为恢复触发器 |
+| GET | `/api/generations/:id` | 详情（完整 GenerationView）+ 尝试推进当前 due 且未被有效 lease 占用的 lifecycle job；跳过输入非空的 queued job |
 | GET/POST | `/api/favorites` | 列表 / 收藏；形状见 §15 |
 | DELETE | `/api/favorites/:imageId` | 取消收藏 |
 | GET/PUT | `/api/model-preferences` | 启用池；形状与默认策略见 §15.4 |
 | GET | `/api/providers` | 已启用厂商 + capabilities（既有） |
 | GET | `/api/health` | 健康与配置摘要（既有） |
 | GET | `/api/images/:id` | 读图（既有） |
-| POST | `/api/generations/:id/cancel` | 请求取消；单个 transaction 内批量写入本地取消标记/聚合，随后 worker 对已持久化 handle 尽力调用 `provider.cancel`；Kling/Qwen 无远程端点时保留 `CANCEL_UNSUPPORTED` 警告 |
+| POST | `/api/generations/:id/cancel` | 请求取消；单个 transaction 内批量写入本地取消标记/聚合，随后 worker 对已持久化 handle 尽力调用 `provider.cancel`；Wan Pro 无远程端点时保留 `CANCEL_UNSUPPORTED` 警告 |
 | POST/DELETE | `/api/auth/session` | `APP_AUTH_TOKEN` 配置时建立/清除 HttpOnly cookie；未配置时 POST 直接返回 authenticated |
 
 **废弃**: `POST /api/sessions`（无 project）→ **400**，并提示改用 `POST /api/projects/:id/sessions`。
 
-**不做（本轮）**: 通过浏览器 API 明文写 API key、Session 删除、树形一次性聚合 API、Settings 路由。取消、worker、限流、认证和图片清理已实现为后端控制能力；7 条无 session 历史记录删除沿用 library 的删除语义。
+**不做（本轮）**: 树形一次性聚合 API。取消、worker、限流、认证和图片清理已实现为后端控制能力；7 条无 session 历史记录删除沿用 library 的删除语义。
 
 权威页面矩阵与 DTO：**§14–§15**。
 
@@ -237,7 +242,7 @@ HTTP dispatch（provider.submit）在创建事务**提交之后**。
 | 展图 | GET | `/api/images/:id` |
 | 收藏 | POST/DELETE | `/api/favorites` |
 
-POST 只校验 **session 存在**（`sessionExists`）；**不要求** body 带 `projectId`（project 由 session 反查）。进行中的 generation **必须**出现在 list 中。
+POST 校验会话存在、输入可用且归属同项目；**不要求** body 带 `projectId`（project 由 session 反查）。进行中的 generation **必须**出现在 list 中。
 
 ### 14.2 History
 
@@ -347,7 +352,7 @@ POST 只校验 **session 存在**（`sessionExists`）；**不要求** body 带 
 { items: GenerationSummary[], nextCursor: string | null }
 ```
 
-**`GET /api/generations/:id`** — 完整既有 `GenerationView`（含 links 等）+ 尝试推进 due lifecycle job；形状以 job-engine dfd 为准。
+**`GET /api/generations/:id`** — 详情按编号返回 `inputs[]`。每项含 number、role、source、可空的 id/url/width/height 和 removed。软删保留 ID、宽高；来源被硬删后外键为 null。列表省略 inputs。图生图任务可读取 `jobs[].sentPrompt`，输入错误可带 `jobs[].error.inputNumber`。
 
 ### 15.3 Favorites / GalleryItem
 
@@ -444,7 +449,7 @@ pool = registry.enabledModels
 
 ## 17. 运行时控制（2026-07-21）
 
-- `POST /api/generations/:id/cancel` 是幂等的本地取消入口。一个短 transaction 批量写取消标记、phase 与 Generation 聚合，并清除此前 poll retry/error；worker 之后才对已有 handle 尽力调用 provider cancel。retryable remote cancel 最多 3 次、总窗口 30 秒，穷尽后仍保持本地 `cancelled` 并写 `RETRY_EXHAUSTED`；Kling 标准图片 API 没有远程取消端点，因此保留 `CANCEL_UNSUPPORTED` 诊断而不伪造成功。
+- `POST /api/generations/:id/cancel` 是幂等的本地取消入口。一个短 transaction 批量写取消标记、phase 与 Generation 聚合，并清除此前 poll retry/error；worker 之后才对已有 handle 尽力调用 provider cancel。retryable remote cancel 最多 3 次、总窗口 30 秒，穷尽后仍保持本地 `cancelled` 并写 `RETRY_EXHAUSTED`；Wan Pro 没有远程取消端点，因此保留 `CANCEL_UNSUPPORTED` 诊断而不伪造成功。
 - job-engine 不设置进程内 Provider semaphore、等待队列或 Generation admission ceiling。合法、去重且 capability 匹配的 targets 全部先持久化；`WORKER_BATCH_SIZE` 只限制单页 Promise fan-out。只有 Provider 明确返回 `RATE_LIMITED + retryable + not_started/rejected` 时才进入可取消、跨重启恢复且不消耗普通 retry budget 的持久等待；提交超时、断线、5xx 或其他不确定结果仍进入 `outcome_unknown`，禁止盲目重投。
 - Node worker 默认启动；只有 `JOB_WORKER_ENABLED=false` 才关闭。它在 generation **POST** durable admission 后首次进入 Node 进程时 bootstrap（不依赖 Next instrumentation 的 Edge bundle），generation/session/history 列表 GET 不因读取而启动 worker。`WORKER_INTERVAL_MS`、`WORKER_BATCH_SIZE` 控制扫描，`IMAGE_CLEANUP_INTERVAL_MS` 触发清理。关闭 worker 时仍可由详情 GET 按 due/lease 规则辅助推进。
 - 默认永不自动清理未收藏图片；Web 设置写入非敏感的 `settings.json` 后，指定天数以上的既有和未来未收藏图片会在下一轮清理时改为 `retention_expired` 墓碑并删除字节。无 Web 设置时，`IMAGE_RETENTION_DAYS` 是部署环境的回退值（`0` 同样禁用自动过期）。Generation/Job/Prompt/Provider error 继续保留。单图 DELETE 写 `user_deleted`，外部文件缺失写 `storage_missing`；三类不可用读取均返回 typed 410，unknown id 才返回 404。孤儿文件需超过 `IMAGE_ORPHAN_GRACE_MS` 才删除，收藏永不因保留期被删除。

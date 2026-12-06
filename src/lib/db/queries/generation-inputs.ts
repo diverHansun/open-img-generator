@@ -1,4 +1,4 @@
-import { sql, type SQL } from 'drizzle-orm';
+import { inArray, sql, type SQL } from 'drizzle-orm';
 import type { DbClient } from '../client';
 import { FieldValidationError } from '../../errors';
 import type { GenerationInput, GenerationInputView } from '../../generation-input';
@@ -40,15 +40,30 @@ export function insertGenerationInput(input: GenerationInput & { generationId: s
   }
 }
 
-export function listGenerationInputs(generationId: string, client: DbClient): GenerationInputView[] {
-  const rows = client.all<Omit<GenerationInputView, 'removed' | 'url'> & { removed: number }>(sql`
-    SELECT r.number, r.role, r.source, coalesce(i.id,u.id) AS id, coalesce(i.width,u.width) AS width,
-      coalesce(i.height,u.height) AS height, CASE WHEN r.source = 'uploaded' THEN u.id IS NULL OR u.removed_at IS NOT NULL
+type StoredInput = Omit<GenerationInputView, 'removed' | 'url'> & {
+  generationId: string;
+  projectId: string | null;
+  storagePath: string | null;
+  contentType: string | null;
+  removed: number;
+};
+
+export function listStoredGenerationInputs(generationIds: string[], client: DbClient) {
+  return client.all<StoredInput>(sql`
+    SELECT r.generation_id AS generationId, r.number, r.role, r.source, coalesce(i.id,u.id) AS id,
+      coalesce(s.project_id,u.project_id) AS projectId, coalesce(i.storage_path,u.storage_path) AS storagePath, coalesce(i.content_type,u.content_type) AS contentType,
+      coalesce(i.width,u.width) AS width, coalesce(i.height,u.height) AS height,
+      CASE WHEN r.source = 'uploaded' THEN u.id IS NULL OR u.removed_at IS NOT NULL
       ELSE i.id IS NULL OR i.removed_at IS NOT NULL OR i.storage_path IS NULL END AS removed
     FROM generation_inputs r LEFT JOIN images i ON i.id = r.image_id LEFT JOIN uploads u ON u.id = r.upload_id
-    WHERE r.generation_id = ${generationId} ORDER BY r.number`);
-  return rows.map(row => ({
-    ...row, removed: !!row.removed,
-    url: row.removed ? null : `/api/${row.source === 'generated' ? 'images' : 'uploads'}/${row.id}`,
+    LEFT JOIN generation_jobs j ON j.id = i.generation_job_id LEFT JOIN generations g ON g.id = j.generation_id
+    LEFT JOIN sessions s ON s.id = g.session_id
+    WHERE ${inArray(sql`r.generation_id`, generationIds)} ORDER BY r.generation_id, r.number`);
+}
+
+export function listGenerationInputs(generationId: string, client: DbClient): GenerationInputView[] {
+  return listStoredGenerationInputs([generationId], client).map(({ number, role, source, id, width, height, removed }) => ({
+    number, role, source, id, width, height, removed: !!removed,
+    url: removed ? null : `/api/${source === 'generated' ? 'images' : 'uploads'}/${id}`,
   }));
 }
