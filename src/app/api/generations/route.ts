@@ -6,7 +6,7 @@ import { listGenerations } from '../../../lib/library';
 import { readJsonObject } from '../request-body';
 import { getRequestId, withRequestId } from '../../../lib/request-id';
 import { normalizeClientRequestId } from '../../../lib/job-engine/idempotency';
-import { FieldValidationError, ValidationError } from '../../../lib/errors';
+import { ValidationError } from '../../../lib/errors';
 
 function normalizeSubmissionIntent(
   payload: Record<string, unknown>,
@@ -17,12 +17,6 @@ function normalizeSubmissionIntent(
     idempotencyHeader !== payload.clientRequestId
   ) {
     throw new ValidationError('Idempotency-Key must match clientRequestId');
-  }
-  // Stage 2b: admission can persist v3 internally. Open this route only when both adapters send markup.
-  const annotations = payload.annotations;
-  const items = Array.isArray(annotations) ? annotations : (annotations as { items?: unknown } | null)?.items;
-  if (annotations !== undefined && !(Array.isArray(items) && items.length === 0)) {
-    throw new FieldValidationError('Annotation submission is unavailable', { field: 'annotations', reason: 'annotations_not_supported_yet' });
   }
   const clientRequestId = normalizeClientRequestId(payload.clientRequestId);
   return { ...payload, clientRequestId } as Parameters<typeof submitGeneration>[0];

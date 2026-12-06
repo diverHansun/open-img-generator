@@ -90,7 +90,7 @@
 
 | 模型 slug | `maxImages` | 区域控制 / 补充限制 |
 |---|---:|---|
-| `openai/gpt-image-2.6-sunburst`、`openai/gpt-image-2.6-flare` | 16 | 支持 `markup`（能力已声明，真实标注验收待后续阶段） |
+| `openai/gpt-image-2.6-sunburst`、`openai/gpt-image-2.6-flare` | 16 | 支持 `markup`（已接入并通过 MSW 契约验收，LIVE-1 待授权） |
 | `openai/gpt-image-2.5-sunburst`、`openai/gpt-image-2.5-flare` | 16 | 本期不声明 `markup` |
 | `google/gemini-nano-banana-2.1` | 14 | — |
 | `x-ai/grok-imagine-image-2.0` | 5 | — |

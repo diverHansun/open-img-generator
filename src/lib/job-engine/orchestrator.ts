@@ -68,7 +68,8 @@ async function advanceJobsInBatches(
     await Promise.allSettled(
       jobs
         .slice(offset, offset + DETAIL_ADVANCE_BATCH_SIZE)
-        .filter(job => job.phase !== 'queued' || job.providerHandle || !readQueuedRequest(job)?.inputs?.length)
+        .filter(job => job.phase !== 'queued' || job.providerHandle ||
+          (job.requestSnapshotVersion !== ANNOTATED_SNAPSHOT_VERSION && !readQueuedRequest(job)?.inputs?.length))
         .map((job) => advance(job, client)),
     );
   }

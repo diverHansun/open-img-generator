@@ -1379,7 +1379,9 @@ async function claimAndSubmit(
     const code = { unavailable: 'INPUT_IMAGE_UNAVAILABLE', invalid: 'INPUT_IMAGE_INVALID',
       transient: 'STORAGE_ERROR', unsupported: 'INVALID_REQUEST', annotation_invalid: 'ANNOTATION_INVALID' } as const;
     const error = serializeSafeJobError(code[prepared.fail], prepared.fail === 'transient',
-      'INTERNAL_ERROR', undefined, undefined, { inputNumber: prepared.inputNumber, legacyReference: !!queued.referenceImages?.length });
+      'INTERNAL_ERROR', undefined, undefined, {
+        inputNumber: prepared.inputNumber, annotationNumber: prepared.annotationNumber, legacyReference: !!queued.referenceImages?.length,
+      });
     if (prepared.fail === 'transient') return scheduleRetryOrFinish(claimed, 'submit', error, client, claimedUntil);
     return applyTerminalFailure(claimed, error, client, claimedUntil, 'dispatching') ? 'failed' : 'skipped';
   }

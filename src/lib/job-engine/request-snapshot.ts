@@ -158,7 +158,7 @@ function normalizeRequest(value: unknown, version: 1 | 2 | 3): QueuedRequest {
     request.inputs = parseInputReferences(record.inputs);
     if (request.inputs.length && request.mode !== 'image-to-image') throw snapshotError();
   }
-  if (version === 2 && request.mode === 'image-to-image' && !request.inputs?.length) throw snapshotError();
+  if (version >= 2 && request.mode === 'image-to-image' && !request.inputs?.length) throw snapshotError();
   if (record.referenceImages !== undefined) {
     if (
       !Array.isArray(record.referenceImages) ||

@@ -15,6 +15,9 @@ export function getGenerationAnnotations(generationId: string, client: DbClient 
   const row = client.select().from(generationAnnotations).where(eq(generationAnnotations.generationId, generationId)).get();
   if (!row) return undefined;
   assertAnnotationFormatVersion(row.formatVersion);
+  if (typeof row.annotationsJson !== 'string') {
+    throw new FieldValidationError('Invalid stored annotations', { field: 'annotations', reason: 'invalid_json' });
+  }
   assertAnnotationJsonSize(row.annotationsJson);
   let parsed: unknown;
   try {

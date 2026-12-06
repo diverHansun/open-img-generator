@@ -27,7 +27,7 @@ it('returns structured 400s before admitting any invalid image, text or video re
     [{ inputs: [{ ...main, id: 'missing' }] }, 'inputs', 3],
     [{ roleNote: 1 }, 'roleNote'], [{ roleNote: null }, 'roleNote'],
     [{ referenceImages: [] }, 'referenceImages'], [{ referenceImages: ['private'] }, 'referenceImages'],
-    [{ annotations: [{}] }, 'annotations'], [{ annotations: null }, 'annotations'], [{ annotations: {} }, 'annotations'],
+    [{ annotations: [{}] }, 'annotations'], [{ annotations: null }, 'annotations'], [{ annotations: {} }, 'version'],
     [{ targets: [{ provider: 'doubao', model: 'doubao-seedance-2-0-260128' }] }, 'targets'],
     [{ inputs: Array.from({ length: 15 }, (_, i) => ({ ...ref, number: i+1, id: String(i) })) }, 'inputs'],
     [{ count: 2 }, 'count'],
@@ -39,7 +39,6 @@ it('returns structured 400s before admitting any invalid image, text or video re
     expect(error).toMatchObject({ code: 'VALIDATION_ERROR', requestId: 'image-input-test', details: { field } });
     if (number) expect(error.details.inputNumber).toBe(number);
     if (field === 'referenceImages') expect(error.details.reason).toBe('deprecated_use_inputs');
-    if (field === 'annotations') expect(error.details.reason).toBe('annotations_not_supported_yet');
   }
   const res = await post(base, video);
   expect(res.status).toBe(400);

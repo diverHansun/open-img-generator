@@ -144,6 +144,6 @@
 - 2.6 与 2.5 四个模型都接入，2.6 排在前面；
 - `complexity` 只对 2.6 开放，通过 `providerOptions.complexity` 透传，界面暂不提供选择（默认 `high`）；
 - `output_format` 只透传 `png` / `jpeg` / `webp`：存储层按文件头只接受这三种位图，`gif` / `svg` 会在出图（已计费）后被拒，所以在请求前就丢弃；
-- 文生图走 `/v1/images/generations`，有输入图时走 `/v1/images/edits`（`images: [{ image_url: dataUrl }]`，最多 16 张），本阶段仅声明标注能力，后续标注阶段再发送 `markup`；`count` 上限设为 4（官方允许 10），避免 36 MiB 内联响应上限和 180 秒超时；
+- 文生图走 `/v1/images/generations`，有输入图时走 `/v1/images/edits`（`images: [{ image_url: dataUrl }]`，最多 16 张），有标注时同时发送与主图同尺寸的透明 PNG 图层 `markup.image_url`（已通过 MSW 契约验收，LIVE-1 待授权）；`count` 上限设为 4（官方允许 10），避免 36 MiB 内联响应上限和 180 秒超时；
 - 比例映射到标准尺寸：`1:1` → `1024x1024`，`3:2` → `1536x1024`，`2:3` → `1024x1536`；
 - 开放全部质量档位，界面上选中 `xhigh` / `max` 时给出"较贵、较慢"的提示。

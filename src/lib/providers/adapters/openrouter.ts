@@ -29,6 +29,9 @@ function buildRequestBody(
   const body: Record<string, unknown> = { model, prompt: req.prompt };
   if (req.inputImages?.length) {
     body.input_references = req.inputImages.map(image => ({ type: 'image_url', image_url: { url: toDataUrl(image) } }));
+    if (req.regionControlData?.kind === 'markup') {
+      body.markup = { type: 'image_url', image_url: { url: toDataUrl(req.regionControlData.layer) } };
+    }
   }
   if (req.count && req.count > 1) body.n = req.count;
   if (profile.sendAspectRatio && req.aspectRatio) body.aspect_ratio = req.aspectRatio;

@@ -37,7 +37,10 @@ function buildRequestBody(
     n: req.count ?? 1,
     size: resolveSize(req, profile),
   };
-  if (req.inputImages?.length) body.images = req.inputImages.map(image => ({ image_url: toDataUrl(image) }));
+  if (req.inputImages?.length) {
+    body.images = req.inputImages.map(image => ({ image_url: toDataUrl(image) }));
+    if (req.regionControlData?.kind === 'markup') body.markup = { image_url: toDataUrl(req.regionControlData.layer) };
+  }
   if (req.quality) body.quality = req.quality;
   applyImagesProviderOptions(body, req.providerOptions, profile.allowedProviderOptions);
   return body;

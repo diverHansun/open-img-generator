@@ -6,13 +6,13 @@ import { buildMarkupNote } from './note';
 
 type Compiler = {
   note: (annotations: AnnotationSet) => string;
-  compile: (annotations: AnnotationSet, size: ImageDimensions) => Promise<RegionControlData>;
+  compile: (annotations: AnnotationSet, size: ImageDimensions, deadline?: number) => Promise<RegionControlData>;
 };
 
 const compilers: Record<RegionControlKind, Compiler> = {
   markup: {
     note: buildMarkupNote,
-    compile: async (annotations, size) => ({ kind: 'markup', layer: await renderMarkup(annotations, size) }),
+    compile: async (annotations, size, deadline) => ({ kind: 'markup', layer: await renderMarkup(annotations, size, deadline) }),
   },
 };
 
@@ -20,6 +20,6 @@ export function composeAnnotationNote(annotations: AnnotationSet, kind: RegionCo
   return compilers[kind].note(annotations);
 }
 
-export function compileRegionControl(annotations: AnnotationSet, kind: RegionControlKind, size: ImageDimensions) {
-  return compilers[kind].compile(annotations, size);
+export function compileRegionControl(annotations: AnnotationSet, kind: RegionControlKind, size: ImageDimensions, deadline?: number) {
+  return compilers[kind].compile(annotations, size, deadline);
 }

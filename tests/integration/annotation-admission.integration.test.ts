@@ -1,10 +1,9 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { handleApiError } from '../../src/app/api/error-handler';
+import { POST as postVideo } from '../../src/app/api/video-generations/route';
 import {
   db, generationAnnotations, generationInputs, generationJobs, generations, getGenerationAnnotations,
 } from '../../src/lib/db';
-import { submitGeneration } from '../../src/lib/job-engine/orchestrator';
 import { runWorkerOnce } from '../../src/lib/job-engine/worker';
 import { deleteSession } from '../../src/lib/library/sessions';
 import { getById } from '../../src/lib/providers';
@@ -39,7 +38,9 @@ function expectEmptyAdmission() {
 it('SUB-1, SUB-5 atomically admits two v3 jobs, replays once, and hashes the original annotations', async () => {
   const params = await request();
   params.annotations!.items[0].comment = '  杯子\r\n变红🥤  ';
-  const { generationId } = await submitGeneration(params, { db });
+  const admitted = await post(params);
+  expect(admitted.status).toBe(202);
+  const { id: generationId } = await admitted.json();
   expect(db.select().from(generations).all()).toMatchObject([{ id: generationId, prompt: params.prompt }]);
   expect(db.select().from(generationInputs).all()).toMatchObject([{ generationId, number: 3, role: 'main' }]);
   expect(db.select().from(generationAnnotations).all()).toMatchObject([{ generationId, formatVersion: 1 }]);
@@ -57,17 +58,16 @@ it('SUB-1, SUB-5 atomically admits two v3 jobs, replays once, and hashes the ori
     expect(snapshot).not.toHaveProperty('annotations');
     expect(snapshot).not.toHaveProperty('regionControlData');
   }
-  expect(await submitGeneration(params, { db })).toMatchObject({ replayed: true, generationId });
-  // Even a change that normalizes to the same string changes the original request hash.
-  const replay = submitGeneration({ ...params, annotations: persisted }, { db });
-  const response = await replay.catch(error => handleApiError(error, { structured: true, requestId: 'annotation-test' }));
-  expect(response).toMatchObject({ status: 409 });
-  await expect(submitGeneration({ ...params, annotations: { version: 1, items: Array(21).fill(persisted.items[0]) } }, { db }))
-    .rejects.toMatchObject({ name: 'IdempotencyKeyReusedError' });
+  const replay = await post(params);
+  expect(replay.status).toBe(202);
+  expect(await replay.json()).toMatchObject({ replayed: true, id: generationId });
+  // The normalized value is equal, but the original comment changed.
+  expect((await post({ ...params, annotations: persisted })).status).toBe(409);
+  expect((await post({ ...params, annotations: { version: 1, items: Array(21).fill(persisted.items[0]) } })).status).toBe(409);
   expect(db.select().from(generationAnnotations).all()).toHaveLength(1);
 });
 
-it('SUB-2..4 preserves structured validation errors for internal admission while HTTP is gated', async () => {
+it('SUB-2..4 returns structured HTTP validation errors before admitting jobs', async () => {
   const params = await request();
   const bad = makeAnnotationSet();
   bad.items[2] = { kind: 'brush', strokeWidth: 0.01, strokes: [{ points: [0.5, -1] }] };
@@ -80,14 +80,13 @@ it('SUB-2..4 preserves structured validation errors for internal admission while
     { patch: { annotations: bad }, details: { annotationNumber: 3, field: 'strokes[0].points[1]', reason: 'out_of_range' } },
   ];
   for (const { patch, details } of cases) {
-    const response = await submitGeneration({ ...params, ...patch }, { db })
-      .then(() => { throw Error('Unexpected admission'); }, err => handleApiError(err, { structured: true, requestId: 'annotation-test' }));
+    const response = await post({ ...params, ...patch });
     expect(response.status).toBe(400);
     expect((await response.json()).error).toMatchObject({ details, code: 'VALIDATION_ERROR' });
   }
-  const response = await post(params);
+  const response = await post(params, postVideo);
   expect(response.status).toBe(400);
-  expect((await response.json()).error.details).toEqual({ field: 'annotations', reason: 'annotations_not_supported_yet' });
+  expect((await response.json()).error.details).toEqual({ field: 'annotations', reason: 'mode_not_supported' });
   expectEmptyAdmission();
 });
 
@@ -110,7 +109,9 @@ it('SUB-6 rolls back both jobs and the parent and input rows if the annotation i
   const params = await request();
   db.run(sql`CREATE TRIGGER reject_annotations BEFORE INSERT ON generation_annotations
     BEGIN SELECT RAISE(ABORT, 'injected failure'); END`);
-  await expect(submitGeneration(params, { db })).rejects.toThrow();
+  const response = await post(params);
+  expect(response.status).toBe(500);
+  expect((await response.json()).error.code).toBe('INTERNAL_ERROR');
   expectEmptyAdmission();
 });
 
@@ -129,10 +130,12 @@ it('SUB-7 omits the annotation row and keeps v2 for absent and empty annotations
   }
 });
 
-it.each(['markup', null, 'mask'])('blocks v3 from paid dispatch for stored region control %s', async (kind) => {
+it.each([null, 'mask'])('DIS-4a rejects invalid v3 region control %s before submit', async (kind) => {
   const params = await request();
   const submit = [direct, router].map(target => vi.spyOn(getById(target.provider)!, 'submit'));
-  const { generationId } = await submitGeneration(params, { db });
+  const admitted = await post(params);
+  expect(admitted.status).toBe(202);
+  const { id: generationId } = await admitted.json();
   const jobs = db.select().from(generationJobs).all();
   for (const job of jobs) {
     const snapshot = JSON.parse(job.requestSnapshot!);
@@ -143,7 +146,7 @@ it.each(['markup', null, 'mask'])('blocks v3 from paid dispatch for stored regio
   expect((await runWorkerOnce({ db })).failed).toBe(2);
   for (const job of db.select().from(generationJobs).all()) {
     expect(job.phase).toBe('terminal');
-    expect(JSON.parse(job.error!)).toMatchObject({ code: kind === 'markup' ? 'ANNOTATION_INVALID' : 'INTERNAL_ERROR', retryable: false });
+    expect(JSON.parse(job.error!)).toMatchObject({ code: 'INTERNAL_ERROR', retryable: false });
     expect(job.error).not.toContain(params.annotations!.items[0].comment!);
   }
   submit.forEach(spy => expect(spy).not.toHaveBeenCalled());
@@ -152,7 +155,9 @@ it.each(['markup', null, 'mask'])('blocks v3 from paid dispatch for stored regio
 });
 
 it('distinguishes an absent annotation row from malformed persisted data without reporting its text', async () => {
-  const { generationId } = await submitGeneration(await request(), { db });
+  const response = await post(await request());
+  expect(response.status).toBe(202);
+  const { id: generationId } = await response.json();
   const privateText = '秘密 data:image/png;base64,AAAA';
   for (const [formatVersion, annotationsJson] of [
     [2, JSON.stringify(makeAnnotationSet())], [1, privateText],

@@ -77,7 +77,7 @@ describe('OpenAiProvider', () => {
     expect(timeout).toHaveBeenCalledWith(SYNC_IMAGE_GENERATION_TIMEOUT_MS);
   });
 
-  it('posts ordered image URLs and allowlisted settings to the JSON edits endpoint', async () => {
+  it.each([false, true])('PRV-1/3 posts the exact JSON edits request (markup: %s)', async withMarkup => {
     mockJson(200, { data: [{ b64_json: 'aGk=' }] });
     const model = 'gpt-image-2.6-flare';
     await provider.submit(makeNormalizedRequest({
@@ -86,13 +86,17 @@ describe('OpenAiProvider', () => {
         { bytes: Buffer.from('one'), contentType: 'image/jpeg', width: 32, height: 16 },
         { bytes: Buffer.from('two'), contentType: 'image/png', width: 16, height: 16 },
       ],
-      providerOptions: { complexity: 'low', images: 'override', mask: 'override', n: 9 },
+      ...(withMarkup && { regionControlData: { kind: 'markup', layer: {
+        bytes: Buffer.from('ink'), contentType: 'image/png', width: 32, height: 16,
+      } } }),
+      providerOptions: { complexity: 'low', images: 'override', mask: 'override', markup: 'override', n: 9 },
     }), model);
     const { url, init, body } = sentRequest();
     expect(url).toBe('https://api.openai.com/v1/images/edits');
     expect(init.method).toBe('POST');
     expect(body).toEqual({
       model, prompt: 'edit', n: 2, size: '1024x1536', quality: 'high', complexity: 'low',
+      ...(withMarkup && { markup: { image_url: 'data:image/png;base64,aW5r' } }),
       images: [{ image_url: 'data:image/jpeg;base64,b25l' }, { image_url: 'data:image/png;base64,dHdv' }],
     });
   });
