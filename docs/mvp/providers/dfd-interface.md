@@ -153,6 +153,8 @@ API 路由为 `POST /api/generations/:id/cancel`；取消与 submit/poll 竞争�
 
 ### 3.3 ImageProvider.submit(req, model)
 
+支持 `imageInput.regionControl: "markup"` 的模型可接收 `NormalizedRequest.regionControlData = { kind: "markup", layer }`。`layer` 是与发送主图同尺寸的透明 RGBA PNG，仅在派发时存在。OpenAI edits 在 `images` 旁发送 `markup: { image_url: dataUrl }`，与 `mask` 互斥。OpenRouter 在 `input_references` 旁发送顶层 `markup: { type: "image_url", image_url: { url: dataUrl } }`。没有图层时两家均省略 `markup`。
+
 | 属性 | 值 |
 |------|-----|
 | 输入 | `NormalizedRequest` + model id 字符串 |

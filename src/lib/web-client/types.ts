@@ -1,3 +1,4 @@
+import type { AnnotationSet } from '../image-edit/contract';
 import type { GenerationInput, GenerationInputView } from '../generation-input';
 import type { ProviderDiagnostic } from '../providers/error-diagnostics';
 import type { ImageInputCapability, ProviderId } from '../providers/types';
@@ -86,6 +87,7 @@ export type SubmitGenerationPayload = {
   seed?: number | null;
   quality?: string | null;
   inputs?: GenerationInput[];
+  annotations?: AnnotationSet;
   roleNote?: boolean;
   providerOptions?: Record<string, unknown> | null;
 };
@@ -112,6 +114,7 @@ export type JobView = {
   status: GenerationStatus;
   error?: {
     inputNumber?: number;
+    annotationNumber?: number;
     code: string;
     message: string;
     retryable: boolean;
@@ -151,6 +154,7 @@ export type ImageView = {
 };
 
 export type GenerationView = {
+  annotations?: AnnotationSet;
   inputs: GenerationInputView[];
   id: string;
   sessionId: string;
@@ -208,7 +212,7 @@ export type DeletedSession = {
 
 export type GenerationSummary = Omit<
   GenerationView,
-  'projectId' | 'jobs' | 'images' | 'inputs'
+  'projectId' | 'jobs' | 'images' | 'inputs' | 'annotations'
 > & {
   jobs: Array<{
     id: string;

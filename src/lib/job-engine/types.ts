@@ -92,6 +92,7 @@ export type VideoView = {
 };
 
 export type GenerationView = {
+  annotations?: AnnotationSet;
   inputs: GenerationInputView[];
   id: string;
   sessionId: string;

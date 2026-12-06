@@ -177,7 +177,8 @@ HTTP dispatch（provider.submit）在创建事务**提交之后**。
 - `seed`：任一目标不支持请求的 seed 时，整单返回 400。
 - 图生图需显式传 `mode: "image-to-image"` 与非空 `inputs`。编号为不重复的正整数，角色为 `main`（至多一张）或 `reference`，来源为 `uploaded` 或 `generated`。同一来源和 ID 只能用一次，所有图均须属于当前会话的项目并已存入本地。
 - 各目标的 `imageInput.maxImages` 限制输入张数，出图上限取模型 `maxCount` 和可选 `imageInput.maxCount` 的较小值。未指定尺寸或比例时，按主图为各目标独立选最接近的公开比例。发送顺序为主图优先，参考图按编号升序；`roleNote` 默认开启。
-- 文生图、视频及省略 mode 时均拒绝非空输入。旧字段 `referenceImages`（包括空数组）和非空 `annotations` 返回 400；字段错误可含 `details.field`、`details.reason` 和正整数 `details.inputNumber`。
+- 文生图、视频及省略 mode 时均拒绝非空输入。旧字段 `referenceImages`（包括空数组）返回 400。输入错误可带 `details.inputNumber`。
+- 非空 `annotations: { version: 1, items: [...] }` 仅用于有主图的图生图，所有目标必须支持 `imageInput.regionControl`。提交校验失败返回 400 `VALIDATION_ERROR` 和 `details.field`、`details.reason`，针对单项的错误还带正整数 `details.annotationNumber`。`providerOptions` 禁止夹带标注、markup 或图像数据。标注结构和归一化规则见 [image-edit 接口](../image-edit/backend/dfd-interface.md#31-http生成请求里的-annotations)。
 
 ---
 
@@ -352,7 +353,7 @@ POST 校验会话存在、输入可用且归属同项目；**不要求** body �
 { items: GenerationSummary[], nextCursor: string | null }
 ```
 
-**`GET /api/generations/:id`** — 详情按编号返回 `inputs[]`。每项含 number、role、source、可空的 id/url/width/height 和 removed。软删保留 ID、宽高；来源被硬删后外键为 null。列表省略 inputs。图生图任务可读取 `jobs[].sentPrompt`，输入错误可带 `jobs[].error.inputNumber`。
+**`GET /api/generations/:id`** — 详情按编号返回 `inputs[]`。每项含 number、role、source、可空的 id/url/width/height 和 removed。软删保留 ID、宽高；来源被硬删后外键为 null。有标注时详情附规范化的 `annotations`，否则省略该字段。存量标注损坏返回 500 `INTERNAL_ERROR`。生成列表、会话内列表和项目历史均省略 `inputs` 和 `annotations`，也不查询标注表。图生图任务可读取 `jobs[].sentPrompt`，输入图错误可带 `jobs[].error.inputNumber`，标注错误 `ANNOTATION_INVALID` 可带 `jobs[].error.annotationNumber`。
 
 ### 15.3 Favorites / GalleryItem
 

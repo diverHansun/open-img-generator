@@ -57,14 +57,13 @@
 | 2c | `dispatch-request.ts`（追加 `'annotation_invalid'` 与 v3 强校验）；OpenAI、OpenRouter adapter 带 `regionControlData` 图层；开放提交入口接收 `annotations`；经授权跑 LIVE-1 | DIS、PRV、LIVE-1 |
 | 2d | 详情和导出（基于 Branch 1 1e 导出契约）；模块文档收尾（见下表） | VIEW、EXP |
 
-2d 要同步的已有文档（和代码在同一步里改）：
+Branch 2 的后端与自动化测试覆盖 2a–2d。桌面打包验收待前端完成，LIVE-1 待单独授权。各模块的接口说明如下。
 
-| 文档 | 要改的内容 |
+| 文档 | 接口与数据约定 |
 |---|---|
 | [`job-engine/goals-duty.md`](../../job-engine/goals-duty.md)、[`dfd-interface.md`](../../job-engine/dfd-interface.md)、[`test.md`](../../job-engine/test.md) | `annotations` 字段和组合规则；快照 v3（`regionControlKind`）；`dispatch-request.ts` 里的标注步骤；`ANNOTATION_INVALID` |
 | [`db/data-model.md`](../../db/data-model.md) | `generation_annotations`；版本 8 |
-| [`providers/dfd-interface.md`](../../providers/dfd-interface.md) | `NormalizedRequest.regionControlData` |
+| [`providers/dfd-interface.md`](../../providers/dfd-interface.md)、[`data-model.md`](../../providers/data-model.md) | `NormalizedRequest.regionControlData` |
 | [`api/constraints.md`](../../api/constraints.md) | 生成请求的 `annotations`；`details.annotationNumber` |
+| [`settings/dfd-interface.md`](../../settings/dfd-interface.md) | 项目 ZIP 的 `history.json` 包含可选标注，读取损坏数据时返回 500 |
 | [`model-interface-docs/openai/images-api.md`](../../../../model-interface-docs/openai/images-api.md)、[`openrouter/images-api.md`](../../../../model-interface-docs/openrouter/images-api.md) | 已于 2026-12-06 按官方文档补齐 `markup` 线协议，2c 仅更新接入状态与 LIVE-1 记录 |
-
-规划会话只写文档，不写代码。文档审完后，在新的会话里按本目录和 test.md 实施。

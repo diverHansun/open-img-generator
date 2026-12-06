@@ -5,10 +5,11 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { createGenerationAndJob, generationInputs, uploads } from '../../src/lib/db';
+import { createGenerationAndJob, generationInputs, insertGenerationAnnotations, uploads } from '../../src/lib/db';
 import { createImage } from '../../src/lib/db/queries/images';
 import { createProjectExportArchive, type ProjectExportManifest } from '../../src/lib/project-export';
 import { verifyStorageOwnership } from '../../src/lib/storage/ownership';
+import { makeAnnotationSet } from '../factories';
 import { createTestDb } from '../helpers/db';
 
 afterEach(() => vi.unstubAllEnvs());
@@ -59,6 +60,8 @@ it('EXP-1 exports shared inputs once, reuses packaged outputs and preserves inpu
     sqlite.prepare('DELETE FROM uploads WHERE id = ?').run('deleted');
 
     sqlite.prepare('UPDATE sessions SET project_id = ? WHERE id = ?').run('other-project', 'moving-session');
+    const annotations = makeAnnotationSet();
+    insertGenerationAnnotations('a-edit', annotations, createdAt, db);
     const archive = createProjectExportArchive(projectId, db);
     const zip = path.join(tmp, archive.filename);
     await pipeline(archive.stream, fs.createWriteStream(zip));
@@ -70,6 +73,9 @@ it('EXP-1 exports shared inputs once, reuses packaged outputs and preserves inpu
     const generations = manifest.sessions.flatMap(s => s.generations);
     expect(generations.map(g => g.id)).toEqual(['a-edit', 'b-edit', 'c-source']);
     const [first, second, source] = generations;
+    expect(first!.annotations).toEqual(annotations);
+    expect(second).not.toHaveProperty('annotations');
+    expect(source).not.toHaveProperty('annotations');
     expect(first!.jobs[0]?.sentPrompt).toBe('role note\n\na-edit');
     expect(second!.jobs[0]?.sentPrompt).toBeNull();
     expect(source!.inputs).toEqual([]);

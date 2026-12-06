@@ -8,12 +8,14 @@ import {
   db,
   generationJobs,
   generations,
+  getAnnotationsByGeneration,
   images,
   projects,
   sessions,
   type DbClient,
 } from '../db';
 import { listStoredGenerationInputs } from '../db/queries/generation-inputs';
+import type { AnnotationSet } from '../image-edit/contract';
 import type { GenerationInputView } from '../generation-input';
 import { ConflictError, NotFoundError } from '../errors';
 import { getStorageRoot } from '../storage';
@@ -47,6 +49,7 @@ type ExportGeneration = Readonly<{
   }>;
   images: ReadonlyArray<ExportImage>;
   inputs: ReadonlyArray<ExportInput>;
+  annotations?: AnnotationSet;
 }>;
 
 export type ProjectExportManifest = Readonly<{
@@ -236,6 +239,7 @@ function buildSnapshot(
     };
   });
 
+  const annotationsByGeneration = getAnnotationsByGeneration(generationIds, client);
   const inputsByGeneration = new Map<string, ExportInput[]>();
   for (const input of listStoredGenerationInputs(generationIds, client)) {
     const { generationId, number, role, source, id, width, height, removed } = input;
@@ -264,9 +268,14 @@ function buildSnapshot(
     project: { id: project.id, title: project.title },
     sessions: exportedSessions.map(session => ({
       ...session,
-      generations: session.generations.map(generation => ({
-        ...generation, inputs: inputsByGeneration.get(generation.id) ?? [],
-      })),
+      generations: session.generations.map(generation => {
+        const annotations = annotationsByGeneration.get(generation.id);
+        return {
+          ...generation,
+          inputs: inputsByGeneration.get(generation.id) ?? [],
+          ...(annotations && { annotations }),
+        };
+      }),
     })),
   };
   return { manifest, files, root };

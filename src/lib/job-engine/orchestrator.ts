@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 
 import {
   admitGenerationWithJobs,
+  getGenerationAnnotations,
   getGenerationByClientRequestId,
   getGenerationWithJobsAndImages,
   getImageAvailability,
@@ -292,6 +293,7 @@ function toGenerationView(
     .where(eq(sessions.id, generation.sessionId))
     .get();
   if (!session) throw new NotFoundError(`Session not found: ${generation.sessionId}`);
+  const annotations = getGenerationAnnotations(generation.id, client);
   const favoriteImageIds = listFavoriteImageIds(
     generation.images.map((image) => image.id),
     client,
@@ -305,6 +307,7 @@ function toGenerationView(
     mediaKind: generation.mediaKind as 'image' | 'video',
     createdAt: generation.createdAt,
     updatedAt: generation.updatedAt,
+    ...(annotations && { annotations }),
     inputs: listGenerationInputs(generation.id, client),
     jobs: generation.jobs.map((job) => {
       const error = toSafeJobError(job.error);

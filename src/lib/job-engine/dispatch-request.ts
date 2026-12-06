@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { generations, getGenerationAnnotations, type DbClient, type GenerationJob } from '../db';
+import { generations, getGenerationAnnotations, InvalidStoredAnnotationsError, type DbClient, type GenerationJob } from '../db';
 import { FieldValidationError } from '../errors';
 import { compileRegionControl } from '../image-edit';
 import { PREPARATION_TIMEOUT_MS, prepareInputImages, withinPreparationDeadline } from '../media-input';
@@ -29,8 +29,8 @@ async function buildAnnotatedRequest(
     // The query checks both format versions and validates every stored item.
     annotations = getGenerationAnnotations(generationId, db);
   } catch (error) {
-    if (error instanceof FieldValidationError) {
-      return { ok: false, fail: 'annotation_invalid', annotationNumber: error.details.annotationNumber };
+    if (error instanceof InvalidStoredAnnotationsError) {
+      return { ok: false, fail: 'annotation_invalid', annotationNumber: error.annotationNumber };
     }
     // Query failures, including SQLITE_BUSY, use the pre-submit retry budget.
     return { ok: false, fail: 'transient' };

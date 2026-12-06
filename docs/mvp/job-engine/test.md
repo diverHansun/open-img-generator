@@ -58,6 +58,8 @@
 | targets 重复 (provider,model) | ValidationError |
 | aspectRatio=16:9（zenmux 不支持） | ValidationError；无库记录 |
 | snapshot 未知版本 / 非白名单字段 / 超过边界 | job 不 dispatch，安全写 failed；不得猜测原请求 |
+| 提交有效标注 | 主图及所有目标能力校验通过后，原子写入标注和 v3 快照（含 regionControlKind）；任一写入失败整单回滚 |
+| 无标注或空集合 | 写 v2，无标注行；相同 key 修改原始标注返回 409 |
 | snapshot 在 request hash 一致的重复 POST | 复用既有 job；不创建第二份 intent |
 
 ### 2.3 Seed 裁剪
@@ -75,6 +77,9 @@
 | 两个 due async polling job，mock 均 completed | 各自切 storing、完成转存，聚合 completed |
 | inputs 非空的 queued job | 详情 GET 跳过；worker 满额跳过且不占租约；拿到名额后占租约，准备结束复查取消，provider.submit 返回后释放 |
 | 准备图片失败 | 缺文件与坏图分别返回 INPUT_IMAGE_UNAVAILABLE、INPUT_IMAGE_INVALID 及编号；临时 I/O 或 120 秒超时走重试，均无上游调用 |
+| v3 派发 | 以目标主图的最终像素尺寸编译 markup，共用准备名额及期限，直至 submit 返回才释放名额 |
+| 标注行丢失或损坏 / 能力撤销 / v3 区域控制方式非法 | 分别为 ANNOTATION_INVALID、INVALID_REQUEST、INTERNAL_ERROR；零外发请求 |
+| 标注详情与列表 | 有标注的详情返回规范化集合；列表不查询标注表。详情或导出遇到损坏的存量标注返回 500 |
 | v1 排队任务含旧参考图 | 拒绝派发，已付费异步结果仍可回收 |
 | 无输入图的 queued job | worker 先记录 dispatch lease，才调用 provider.submit；sync ref 进入 storing，async handle 进入 polling |
 | job 尚未 due 或有有效 lease | worker 和详情 GET 均跳过，不发 Provider 调用 |

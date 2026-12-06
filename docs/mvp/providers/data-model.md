@@ -67,11 +67,11 @@ type ProviderMode = "text-to-image" | "image-to-image" | "text-to-video"
 | OpenRouter 12 款 | GPT 16、Nano Banana 14、Grok 与 MAI 5、Qwen / FLUX / Muse 10 | `input_references[].image_url.url` |
 | Google Nano Banana 2.1、3.1 Flash、3 Pro | 14 | 图像 `inlineData` 排在文字之前；Lite 仅支持文生图 |
 
-OpenAI 与 OpenRouter 每张 data URL 的本地预算为 10 MiB（含前缀与 Base64）；上游整个请求体的上限待核实。Google 编码后的总图片预算为 20,000,000 字节减 256 KiB，按输入张数平分，为 prompt 和 JSON 留空间。OpenRouter FLUX 限 16,777,216 像素且短边至少 256 px；准备阶段只缩小，短边不足时以 `INPUT_IMAGE_INVALID` 终结任务，服务商未被调用。公开 `regionControl: 'markup'` 的只有 OpenAI 四款和 OpenRouter GPT 2.6 两款，标注请求处理留给后续阶段。
+OpenAI 与 OpenRouter 每张 data URL 的本地预算为 10 MiB（含前缀与 Base64）；上游整个请求体的上限待核实。Google 编码后的总图片预算为 20,000,000 字节减 256 KiB，按输入张数平分，为 prompt 和 JSON 留空间。OpenRouter FLUX 限 16,777,216 像素且短边至少 256 px；准备阶段只缩小，短边不足时以 `INPUT_IMAGE_INVALID` 终结任务，服务商未被调用。公开 `regionControl: 'markup'` 的只有 OpenAI 四款和 OpenRouter GPT 2.6 两款，这六个模型已接入标注图层。
 
 ### 3.3 NormalizedRequest
 
-上层（job-engine）传入 providers 的统一请求体。**全部为运行时 Value Object**：随 `submit()` / `poll()` 调用存在，providers 与 db 均不对这些字段做持久化（`prompt` 由 job-engine 在写库时单独存入 `generations.prompt`）。
+job-engine 在派发时组装此请求，交给 adapter 的 `submit()`。原始 prompt 保存在 `generations.prompt`，图生图的实际发送文本保存在 `generation_jobs.sent_prompt`。准备好的输入图与标注图层只在内存中传递。
 
 | 字段 | 含义 | MVP |
 |------|------|-----|
@@ -83,6 +83,7 @@ OpenAI 与 OpenRouter 每张 data URL 的本地预算为 10 MiB（含前缀与 B
 | `count` | 请求生成张数 | 可选，默认 1，受 capabilities.maxCount 约束 |
 | `negativePrompt` | 负向提示词 | 可选，capabilities 声明是否支持 |
 | `seed` | 随机种子 | 可选，capabilities 声明是否支持 |
+| `regionControlData` | 可选的 `{ kind: "markup", layer: InputImage }` | 派发时按目标主图最终宽高编译的透明 PNG |
 | `inputImages` | 有序的 `{ bytes: Buffer, contentType, width, height }` | 派发时构造，字节仅存在内存 |
 | `providerOptions` | 厂商特技透传（松散键值） | 可选 |
 

@@ -165,7 +165,7 @@ it('distinguishes an absent annotation row from malformed persisted data without
   ] as const) {
     db.update(generationAnnotations).set({ formatVersion, annotationsJson }).run();
     expect(() => getGenerationAnnotations(generationId)).toThrowError(expect.objectContaining({
-      name: 'FieldValidationError', message: expect.not.stringContaining(privateText),
+      name: 'InvalidStoredAnnotationsError', message: expect.not.stringContaining(privateText),
     }));
   }
   expect(getGenerationAnnotations('absent')).toBeUndefined();

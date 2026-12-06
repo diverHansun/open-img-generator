@@ -166,6 +166,17 @@
 
 `generation_inputs` 的主键是 `(generation_id, number)`。`role` 取 `main` 或 `reference`，`source` 取 `generated` 或 `uploaded`，对应的来源列是 `image_id` 或 `upload_id`。删除来源会将外键置空，保留历史编号与角色；删除生成会级联删除关联行。索引覆盖 `(image_id, role)` 与 `upload_id`。v6 → v7 还为 `generation_jobs` 新增可空文本列 `sent_prompt`，旧任务初值为 NULL。
 
+### 2.8 生成标注（schema v8）
+
+v7 → v8 新增 `generation_annotations`。只有带有效标注的生成才在接纳事务内写一行。终态清理任务快照时保留标注，删除会话或生成时通过外键级联删除。单条详情按主键读取，项目导出按已完成生成的 ID 批量读取。两条路径均校验存量数据，损坏时返回 HTTP 500。
+
+| 列 | 类型与约束 | 内容 |
+|---|---|---|
+| generation_id | TEXT PRIMARY KEY，引用 generations.id，ON DELETE CASCADE | 同一生成的所有目标共用一份标注，按主键查询 |
+| format_version | INTEGER NOT NULL | 当前为 1，与集合版本一致 |
+| annotations_json | TEXT NOT NULL | 规范化的标注集合，最多 256 KiB UTF-8 |
+| created_at | TEXT NOT NULL | 创建时间 |
+
 ## 3. 输入/输出字段：定义方 vs 持久化方
 
 「模型的输入和输出」在不同层由不同模块负责，不要与 db 表字段混为一谈。D1 的关键变化是：为了在进程重启后安全恢复已接纳的任务，db 会短期保存**每个 target 已校验且 capability 裁剪后的请求快照**；这不是把原始 POST body 或 Provider wire payload 入库。
@@ -184,7 +195,8 @@
 | `negativePrompt` | 是 | 是 | 是 → 对应 job 的 request snapshot（非独立列） |
 | `seed` | 是 | 是 | 是 → 仅支持该能力 target 的 request snapshot |
 | `providerOptions` | 是 | 是 | 是 → 对应 job 的 request snapshot（有界白名单 JSON） |
-| `inputs` | 来源、ID、编号、角色 | 派发时解析为 `inputImages` | `generation_inputs` 留存历史，v2 快照按发送顺序保存引用 |
+| `inputs` | 来源、ID、编号、角色 | 派发时解析为 `inputImages` | `generation_inputs` 留存历史，v2/v3 快照按发送顺序保存引用 |
+| `annotations` | 可选标注集合 | 派发时编译为 `regionControlData` | 规范化集合写入 `generation_annotations`，说明写入 `sent_prompt` |
 | `roleNote` | 可选布尔值，默认 true | 合入 prompt | 仅保存拼装结果，图生图 job 写入 `sent_prompt` |
 
 数据流（输入侧）：
@@ -193,7 +205,7 @@
 POST /api/generations { clientRequestId, prompt, targets[], aspectRatio, count, seed, ... }
   → 校验参数与每 target capabilities，prompt.process
   → 构造每 target 的 QueuedRequest，写入 versioned request_snapshot
-  → 同一 admission transaction 写 generation / jobs / snapshots / generation_inputs / Session touch
+  → 同一 admission transaction 写 generation / jobs / snapshots / generation_inputs / 可选 generation_annotations / Session touch
   → 202；事务外 worker 按 phase/lease 读取 snapshot 并 providers.submit
   → job 进入终态时清理 request_snapshot（而非把原始参数留给 History/UI）
 ```
@@ -213,7 +225,7 @@ POST /api/generations { clientRequestId, prompt, targets[], aspectRatio, count, 
 | API 出参 | `GenerationView` | job-engine | 不含任何 request/result snapshot |
 | 能力声明 | `ProviderCapabilities` | providers | 不写入 generation job |
 
-新任务写版本 2。快照包含发送 prompt、白名单参数和输入引用，图片字节、存储路径及角色说明开关不入库。版本 1 继续解析以回收已付费异步结果；旧参考图列表非空时仅拒绝再次派发。旧版字段包括 `prompt/mode/width/height/aspectRatio/count/negativePrompt/seed/referenceImages/providerOptions`；有 JSON 深度、键数、数组、字符串和总字节上限。未知版本、非法字段或损坏内容不能触发 Provider dispatch，须安全终结 job。
+有标注的任务写 v3，包含 `regionControlKind: "markup"`。其余新任务写 v2。快照的单个字符串最多 32,768 个 UTF-16 码元，序列化后的总大小最多 128 KiB UTF-8。快照包含发送 prompt、白名单参数和输入引用，图片字节、存储路径及角色说明开关不入库。版本 1 继续解析以回收已付费异步结果；旧参考图列表非空时仅拒绝再次派发。旧版字段包括 `prompt/mode/width/height/aspectRatio/count/negativePrompt/seed/referenceImages/providerOptions`；有 JSON 深度、键数、数组、字符串和总字节上限。未知版本、非法字段或损坏内容不能触发 Provider dispatch，须安全终结 job。
 
 ### 3.2 厂商原生 wire format（HTTP 请求体/响应体）
 
@@ -232,7 +244,7 @@ adapter 负责 `NormalizedRequest` ↔ 厂商 JSON 的双向翻译；此层结�
 | admission 身份 | generations | `client_request_id`, `request_hash` | 同一用户意图只接纳一次；同 key 异内容冲突 |
 | 输入: prompt | generations | `prompt` | 已过 prompt 模块处理的最终 prompt |
 | 输入: targets 中 provider + model | generation_jobs | `provider`, `model` | 每 target 一行 |
-| 输入: 恢复 dispatch 所需参数 | generation_jobs | `request_snapshot`, `request_snapshot_version` | 含有序输入引用的 v2 `QueuedRequest`；不等同原始 body；终态清理 |
+| 输入: 恢复 dispatch 所需参数 | generation_jobs | `request_snapshot`, `request_snapshot_version` | v2/v3 `QueuedRequest`，图生图包含有序输入引用；不等同原始 body；终态清理 |
 | 输出: async 句柄 | generation_jobs | `provider_handle` | JobHandle JSON，任务进行中及远端 cancel 需要 |
 | 输出: 待转存图片 refs | generation_jobs | `result_snapshot` | 有界远端 ref 或 `staging:<uuid>`；禁止 raw data URL/Base64；终态清理 |
 | 输出: 持久化图片 | images | `storage_path`, `width`, `height`, `content_type`, `size_bytes` | 转存后的本地资产 |

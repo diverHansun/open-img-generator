@@ -1,7 +1,7 @@
-import { eq } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import type { AnnotationSet } from '../../image-edit/contract';
 import { assertAnnotationFormatVersion, assertAnnotationJsonSize, validateAnnotations } from '../../image-edit/validate';
-import { FieldValidationError } from '../../errors';
+import { AppError, FieldValidationError } from '../../errors';
 import { db, type DbClient } from '../client';
 import { generationAnnotations } from '../schema';
 
@@ -11,21 +11,38 @@ export function insertGenerationAnnotations(generationId: string, set: Annotatio
   }).run();
 }
 
-export function getGenerationAnnotations(generationId: string, client: DbClient = db): AnnotationSet | undefined {
-  const row = client.select().from(generationAnnotations).where(eq(generationAnnotations.generationId, generationId)).get();
-  if (!row) return undefined;
-  assertAnnotationFormatVersion(row.formatVersion);
-  if (typeof row.annotationsJson !== 'string') {
-    throw new FieldValidationError('Invalid stored annotations', { field: 'annotations', reason: 'invalid_json' });
+export class InvalidStoredAnnotationsError extends AppError {
+  constructor(readonly annotationNumber?: number) {
+    super('Invalid stored annotations');
   }
-  assertAnnotationJsonSize(row.annotationsJson);
-  let parsed: unknown;
+}
+
+function decodeStoredAnnotations(row: typeof generationAnnotations.$inferSelect): AnnotationSet {
   try {
-    parsed = JSON.parse(row.annotationsJson);
-  } catch {
-    throw new FieldValidationError('Invalid stored annotations', { field: 'annotations', reason: 'invalid_json' });
+    assertAnnotationFormatVersion(row.formatVersion);
+    if (typeof row.annotationsJson !== 'string') throw new InvalidStoredAnnotationsError();
+    assertAnnotationJsonSize(row.annotationsJson);
+    const parsed: unknown = JSON.parse(row.annotationsJson);
+    const set = validateAnnotations(parsed);
+    if (!set) throw new InvalidStoredAnnotationsError();
+    return set;
+  } catch (error) {
+    // Stored data is a server failure. Retain only the item number for dispatch.
+    if (error instanceof SyntaxError) throw new InvalidStoredAnnotationsError();
+    if (error instanceof FieldValidationError) throw new InvalidStoredAnnotationsError(error.details.annotationNumber);
+    throw error;
   }
-  const set = validateAnnotations(parsed);
-  if (!set) throw new FieldValidationError('Invalid stored annotations', { field: 'items', reason: 'empty' });
-  return set;
+}
+
+export function getAnnotationsByGeneration(generationIds: string[], client: DbClient): Map<string, AnnotationSet> {
+  const result = new Map<string, AnnotationSet>();
+  if (!generationIds.length) return result;
+  const rows = client.select().from(generationAnnotations)
+    .where(inArray(generationAnnotations.generationId, generationIds)).all();
+  for (const row of rows) result.set(row.generationId, decodeStoredAnnotations(row));
+  return result;
+}
+
+export function getGenerationAnnotations(generationId: string, client: DbClient = db): AnnotationSet | undefined {
+  return getAnnotationsByGeneration([generationId], client).get(generationId);
 }

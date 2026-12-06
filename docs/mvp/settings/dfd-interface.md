@@ -16,6 +16,7 @@
 - 设置查询与更新：同步 JSON API，表达“永不”或受限天数。
 - 托管图片目录：API 只返回可移植的相对路径；桌面桥接负责将其解析到当前设备的应用数据目录并打开。
 - `GET /api/projects/:id/export` 返回 ZIP。根目录的 `history.json` 在每条已完成生成中列出按编号排序的 `inputs[]`，每个 job 带 `sentPrompt`（无记录时为 null）。
+- 导出服务按已完成生成的 ID 批量读取标注。有标注时，同一条生成同时包含 `inputs` 和规范化的 `annotations`。无标注时省略 `annotations`。ZIP 中没有临时 markup 图层。若存量标注损坏，接口在发送 ZIP 前返回 500 `INTERNAL_ERROR`。
 - 输入条目保留角色、来源、可空 ID 与宽高。已入包的生成图复用原输出路径；上传图和本项目中来自未入包生成的现存图片归入 `inputs/`，同一来源和 ID 只占一份。所有 `file` 均相对 ZIP 根。
 - `removed` 与生成详情一致。软删保留 ID 和宽高，外键置空时三者为 null。若图片已移除、文件缺失或源会话移出项目，导出写 `availability: "unavailable", file: null`，保留其余历史。导出不触发生成或改变图片状态。
 
