@@ -13,7 +13,7 @@ const distDir = hasSafeSmokeDistDir
 const nextConfig = {
   output: 'standalone',
   ...(distDir ? { distDir } : {}),
-  serverExternalPackages: ["better-sqlite3"],
+  serverExternalPackages: ['better-sqlite3', 'sharp'],
   experimental: {
     serverActions: {
       bodySizeLimit: "20mb",

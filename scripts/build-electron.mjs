@@ -17,6 +17,9 @@ await build({
   bundle: true,
   platform: 'node',
   format: 'cjs',
+  // The installed app resolves external modules via NODE_PATH, including the
+  // migration entry's lazy SQLite import. Only CommonJS lookup honours it.
+  supported: { 'dynamic-import': false },
   target: 'node22',
   sourcemap: true,
   packages: 'bundle',
