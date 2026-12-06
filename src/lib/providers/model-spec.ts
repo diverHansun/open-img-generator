@@ -1,4 +1,6 @@
+import { INPUT_IMAGE_FORMATS } from './types';
 import type {
+  ImageInputLimits,
   ProviderCapabilities,
   ProviderError,
   ProviderId,
@@ -12,6 +14,7 @@ import type {
 export type ProviderModelSpec<Profile> = Readonly<{
   capabilities: ProviderCapabilities;
   profile: Profile;
+  imageInputLimits?: ImageInputLimits;
   imageOutput?: ProviderImageOutputSpec;
 }>;
 
@@ -22,9 +25,35 @@ export type ProviderImageOutputSpec = Readonly<{
   remoteTtlMs?: number;
 }>;
 
+function validateImageInput({ capabilities, imageInputLimits: limits }: ProviderModelSpec<unknown>) {
+  const input = capabilities.imageInput;
+  const enabled = capabilities.modes.includes('image-to-image');
+  if (enabled !== !!input || enabled !== !!limits) {
+    throw new Error(`Inconsistent image input declarations for ${capabilities.model}`);
+  }
+  if (!input || !limits) return;
+
+  const integers = [
+    input.maxImages, limits.maxBytes, input.maxCount ?? 1, limits.maxTotalBytes ?? 1,
+    limits.maxEdge ?? 1, limits.minEdge ?? 1, limits.maxPixels ?? 1,
+  ];
+  const ratio = limits.maxAspectRatio ?? 1;
+  if (
+    integers.some(value => !Number.isSafeInteger(value) || value <= 0) ||
+    (input.regionControl !== undefined && input.regionControl !== 'markup') ||
+    !['base64', 'data-url'].includes(limits.encoding) ||
+    !limits.formats.length || limits.formats.some(f => !INPUT_IMAGE_FORMATS.includes(f)) ||
+    !Number.isFinite(ratio) || ratio < 1 ||
+    (limits.minEdge ?? 1) > (limits.maxEdge ?? Infinity)
+  ) {
+    throw new Error(`Invalid image input limits or capabilities for ${capabilities.model}`);
+  }
+}
+
 export function defineProviderModelSpecs<Profile>(
   specs: readonly ProviderModelSpec<Profile>[],
 ): ReadonlyMap<string, ProviderModelSpec<Profile>> {
+  specs.forEach(validateImageInput);
   const entries = specs.map((spec) => [spec.capabilities.model, spec] as const);
   const modelSpecs = new Map(entries);
   if (modelSpecs.size !== specs.length) {

@@ -22,6 +22,35 @@ export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 export type ProviderMode = 'text-to-image' | 'image-to-image' | 'text-to-video';
 
+export type ImageInputCapability = {
+  maxImages: number;
+  maxCount?: number;
+  regionControl?: 'markup';
+};
+
+export const INPUT_IMAGE_FORMATS = ['png', 'jpeg', 'webp'] as const;
+export type InputImageFormat = (typeof INPUT_IMAGE_FORMATS)[number];
+
+/** Internal limits apply to the encoded image, including its data URL prefix when used. */
+export type ImageInputLimits = Readonly<{
+  encoding: 'data-url' | 'base64';
+  formats: readonly InputImageFormat[];
+  maxBytes: number;
+  maxTotalBytes?: number;
+  maxEdge?: number;
+  minEdge?: number;
+  maxPixels?: number;
+  /** Maximum long side / short side, independent of orientation. */
+  maxAspectRatio?: number;
+}>;
+
+export type InputImage = {
+  bytes: Buffer;
+  contentType: `image/${InputImageFormat}`;
+  width: number;
+  height: number;
+};
+
 export type NormalizedRequest = {
   prompt: string;
   mode?: ProviderMode;
@@ -33,6 +62,7 @@ export type NormalizedRequest = {
   seed?: number;
   /** One of the target model's `supportedQualities`. */
   quality?: string;
+  inputImages?: InputImage[];
   referenceImages?: string[];
   providerOptions?: Record<string, unknown>;
 };
@@ -119,6 +149,7 @@ export type ProviderCapabilities = {
   model: string;
   displayName: string;
   modes: ProviderMode[];
+  imageInput?: ImageInputCapability;
   maxCount: number;
   supportedSizes: string[];
   supportedAspectRatios: string[];

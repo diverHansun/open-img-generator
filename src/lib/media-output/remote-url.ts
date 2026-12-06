@@ -1,15 +1,7 @@
 import { isIP } from 'node:net';
 
-import { doubaoModelSpecs } from '../providers/capabilities/doubao';
-import { falModelSpecs } from '../providers/capabilities/fal';
-import { qwenModelSpecs } from '../providers/capabilities/qwen';
-import { siliconflowModelSpecs } from '../providers/capabilities/siliconflow';
-import { zenmuxModelSpecs } from '../providers/capabilities/zenmux';
-import { openaiModelSpecs } from '../providers/capabilities/openai';
-import { xaiModelSpecs } from '../providers/capabilities/xai';
-import { googleModelSpecs } from '../providers/capabilities/google';
-import { openrouterModelSpecs } from '../providers/capabilities/openrouter';
-import type { ProviderImageOutputSpec, ProviderModelSpec } from '../providers/model-spec';
+import { getModelSpec } from '../providers/model-spec-index';
+import type { ProviderImageOutputSpec } from '../providers/model-spec';
 import type { ProviderId } from '../providers/types';
 import { hostMatchesRule } from '../storage/image-url-policy';
 
@@ -17,24 +9,6 @@ const MAX_REMOTE_URL_LENGTH = 8 * 1024;
 
 export class RemoteImageUrlError extends Error {
   readonly code = 'REMOTE_IMAGE_URL_REJECTED';
-}
-
-const MODEL_SPECS_BY_PROVIDER: Readonly<
-  Record<ProviderId, ReadonlyMap<string, ProviderModelSpec<unknown>>>
-> = {
-  doubao: doubaoModelSpecs,
-  fal: falModelSpecs,
-  qwen: qwenModelSpecs,
-  siliconflow: siliconflowModelSpecs,
-  zenmux: zenmuxModelSpecs,
-  openai: openaiModelSpecs,
-  google: googleModelSpecs,
-  xai: xaiModelSpecs,
-  openrouter: openrouterModelSpecs,
-};
-
-function modelSpec(provider: ProviderId, model: string): ProviderModelSpec<unknown> | undefined {
-  return MODEL_SPECS_BY_PROVIDER[provider]?.get(model);
 }
 
 function parseAllowedRemoteUrl(rawUrl: string, output: ProviderImageOutputSpec): URL {
@@ -78,7 +52,7 @@ export function acceptProviderRemoteImage(
   rawUrl: string,
   now = Date.now(),
 ): AcceptedRemoteImage {
-  const output = modelSpec(provider, model)?.imageOutput;
+  const output = getModelSpec(provider, model)?.imageOutput;
   if (!output || output.delivery === 'inline') {
     throw new RemoteImageUrlError('Model does not declare remote image output');
   }
@@ -94,7 +68,7 @@ export function acceptProviderRemoteImage(
 
 /** How long a model's signed result URLs stay valid, when the provider documents it. */
 export function providerRemoteTtlMs(provider: ProviderId, model: string): number | undefined {
-  const output = modelSpec(provider, model)?.imageOutput;
+  const output = getModelSpec(provider, model)?.imageOutput;
   return output && output.delivery !== 'inline' ? output.remoteTtlMs : undefined;
 }
 
@@ -103,6 +77,6 @@ export function providerRemoteHostRules(
   provider: ProviderId,
   model: string,
 ): readonly string[] {
-  const output = modelSpec(provider, model)?.imageOutput;
+  const output = getModelSpec(provider, model)?.imageOutput;
   return output && output.delivery !== 'inline' ? output.allowedRemoteHosts : [];
 }

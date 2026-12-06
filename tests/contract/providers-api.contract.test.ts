@@ -1,40 +1,24 @@
 import { describe, it, expect, vi } from 'vitest';
 import { GET as getProviders } from '../../src/app/api/providers/route';
+import { hasCredential } from '../../src/lib/user-config';
+import type { ProviderInfo } from '../../src/lib/providers/types';
 
-vi.mock('../../src/lib/providers', () => ({
-  listEnabled: vi.fn(),
+vi.mock('../../src/lib/user-config', () => ({
+  hasCredential: vi.fn(),
 }));
-
-import * as providers from '../../src/lib/providers';
 
 describe('GET /api/providers', () => {
   it('returns enabled providers', async () => {
-    vi.mocked(providers.listEnabled).mockReturnValue([
-      {
-        id: 'fal',
-        displayName: 'fal.ai',
-        models: [
-          {
-            providerId: 'fal',
-            model: 'fal-ai/flux/schnell',
-            displayName: 'FLUX Schnell',
-            modes: ['text-to-image'],
-            maxCount: 4,
-            supportedSizes: ['square_hd'],
-            supportedAspectRatios: [],
-            supportsNegativePrompt: false,
-            supportsSeed: true,
-            protocol: 'async',
-            defaultSize: 'square_hd',
-          },
-        ],
-      },
-    ]);
+    vi.mocked(hasCredential).mockImplementation(key => key === 'FAL_KEY');
+    const body: ProviderInfo[] = await getProviders().json();
+    expect(body.map(provider => provider.id)).toEqual(['fal']);
+  });
 
-    const response = await getProviders();
-    const body = await response.json();
-
-    expect(body).toHaveLength(1);
-    expect(body[0].id).toBe('fal');
+  it('returns input capabilities for Seedream without internal processing limits', async () => {
+    vi.mocked(hasCredential).mockImplementation(key => key === 'ARK_API_KEY');
+    const body: ProviderInfo[] = await getProviders().json();
+    const models = body.find(provider => provider.id === 'doubao')!.models;
+    expect(models.filter(m => m.imageInput).map(m => m.imageInput?.maxImages)).toEqual([14, 14, 14, 10, 10]);
+    expect(JSON.stringify(body)).not.toContain('imageInputLimits');
   });
 });
