@@ -1,3 +1,4 @@
+import { hasCompleteImageContainer } from './image-container';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -686,29 +687,6 @@ export async function storeBrowserImageStream(
   }
 }
 
-// libvips can decode a PNG's pixels without consuming the final IEND chunk.
-function assertUploadComplete(file: string, contentType: string, size: number, prefix: BytePrefix) {
-  if (contentType === 'image/webp' && Buffer.from(prefix).readUInt32LE(4) + 8 > size) {
-    throw new UnsupportedMediaTypeError('Incomplete WebP');
-  }
-  if (contentType !== 'image/png') return;
-
-  const fd = fs.openSync(file, 'r');
-  try {
-    const header = Buffer.alloc(8);
-    let pos = 8; // Skip the PNG signature.
-    while (pos + 12 <= size && fs.readSync(fd, header, 0, 8, pos) === 8) {
-      const length = header.readUInt32BE(0);
-      pos += length + 12; // Length, chunk type, payload and CRC.
-      if (pos > size) break;
-      if (header.readUInt32BE(4) === 0x49454e44 && length === 0) return; // IEND
-    }
-    throw new UnsupportedMediaTypeError('Incomplete PNG');
-  } finally {
-    fs.closeSync(fd);
-  }
-}
-
 export async function storeUploadedImage(request: Request) {
   if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/octet-stream') {
     throw new UnsupportedMediaTypeError('Upload requires application/octet-stream');
@@ -721,7 +699,10 @@ export async function storeUploadedImage(request: Request) {
     const written = await writeResponseToTemporary(new Response(request.body, { headers }), source);
     const contentType = imageContentTypeFromMagic(written.prefix);
     if (!contentType) throw new UnsupportedMediaTypeError('Unsupported image format');
-    assertUploadComplete(source, contentType, written.sizeBytes, written.prefix);
+    const container = contentType === 'image/png' ? await fs.promises.readFile(source) : Buffer.from(written.prefix);
+    if (!hasCompleteImageContainer(container, contentType, written.sizeBytes)) {
+      throw new UnsupportedMediaTypeError('Incomplete image container');
+    }
 
     const { default: sharp } = await import('sharp');
     sharp.cache(false);

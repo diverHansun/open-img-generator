@@ -116,3 +116,15 @@ it('fits a one-pixel strip when the model permits its aspect ratio', async () =>
   const png = await fixture(160, 1).png().toBuffer();
   expect(await fitInputImage(png, { ...limits, maxEdge: 80 }, 1)).toMatchObject({ width: 80, height: 1 });
 });
+
+it.each(['jpeg', 'png', 'webp'] as const)('removes GPS in XMP-only %s images', async format => {
+  const xmp = '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:exif="http://ns.adobe.com/exif/1.0/" exif:GPSLatitude="25,0N" exif:GPSLongitude="121,0E"/></rdf:RDF></x:xmpmeta>';
+  const source = await fixture().withXmp(xmp).toFormat(format).toBuffer();
+  const metadata = await sharp(source).metadata();
+  expect(metadata.exif).toBeUndefined();
+  expect(metadata.xmp?.includes('GPSLatitude')).toBe(true);
+  const { bytes } = await fitInputImage(source, limits, 1);
+  expect(bytes.equals(source)).toBe(false);
+  expect(bytes.includes('GPSLatitude')).toBe(false);
+  expect((await sharp(bytes).metadata()).xmp).toBeUndefined();
+});

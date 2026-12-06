@@ -1,3 +1,4 @@
+import { hasCompleteImageContainer } from '../storage/image-container';
 import sharp from 'sharp';
 import type { ImageInputLimits, InputImage, InputImageFormat } from '../providers/types';
 import { dataUrlPrefix } from '../providers/protocols/input-images';
@@ -11,17 +12,6 @@ export function base64ByteLength(bytes: number): number {
 function encodedSize(bytes: number, format: InputImageFormat, limits: ImageInputLimits): number {
   const prefix = limits.encoding === 'data-url' ? dataUrlPrefix(`image/${format}`).length : 0;
   return prefix + base64ByteLength(bytes);
-}
-
-// libvips can decode all pixels in a PNG that lost its IEND chunk.
-function hasPngEnd(bytes: Buffer): boolean {
-  for (let pos = 8; pos + 12 <= bytes.length;) {
-    const length = bytes.readUInt32BE(pos);
-    if (pos + length + 12 > bytes.length) return false;
-    if (bytes.readUInt32BE(pos + 4) === 0x49454e44) return length === 0;
-    pos += length + 12;
-  }
-  return false;
 }
 
 function fitsDimensions(width: number, height: number, limits: ImageInputLimits): boolean {
@@ -53,8 +43,7 @@ export async function fitInputImage(
     if (format !== 'png' && format !== 'jpeg' && format !== 'webp' && format !== 'gif') {
       throw new Error();
     }
-    if (format === 'png' && !hasPngEnd(bytes)) throw new Error();
-    if (format === 'webp' && bytes.readUInt32LE(4) + 8 > bytes.length) throw new Error();
+    if (!hasCompleteImageContainer(bytes, `image/${format}`)) throw new Error();
     const long = Math.max(width, height);
     const short = Math.min(width, height);
     const minEdge = limits.minEdge ?? 1;
@@ -67,7 +56,7 @@ export async function fitInputImage(
     const currentSize = encodedSize(bytes.length, outputFormat, limits);
     const sizeCap = Math.min(1, (limits.maxEdge ?? Infinity) / long,
       Math.sqrt((limits.maxPixels ?? Infinity) / (width * height)));
-    if (format === outputFormat && !meta.exif && (meta.orientation ?? 1) <= 1 &&
+    if (format === outputFormat && !meta.exif && !meta.xmp && !meta.iptc && (meta.orientation ?? 1) <= 1 &&
         (meta.pages ?? 1) === 1 && sizeCap === 1 && currentSize <= budget) {
       // Decode the entire frame into a one-pixel sink. This uses sharp's timed
       // output pipeline without allocating a second full-resolution buffer.
@@ -76,7 +65,7 @@ export async function fitInputImage(
     }
 
     // Apply the 64px long-edge floor within the model's size caps; never upscale.
-    const maxLong = Math.floor(Math.min(long * sizeCap, limits.maxPixels ?? Infinity));
+    const maxLong = Math.floor(long * sizeCap);
     const floor = Math.min(maxLong, Math.max(64, limits.minEdge ? Math.ceil(long * minEdge / short) : 1));
     const firstScale = Math.min(sizeCap, Math.sqrt(budget / currentSize) * 0.9);
     let targetLong = Math.max(floor, Math.floor(long * firstScale));
