@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import sharp from 'sharp';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as storage from '../../src/lib/storage';
+import { createUpload } from '../../src/lib/library/uploads';
 import { POST } from '../../src/app/api/uploads/route';
 import { GET } from '../../src/app/api/uploads/[id]/route';
 import { DELETE as deleteProject } from '../../src/app/api/projects/[id]/route';
@@ -45,6 +47,16 @@ describe('upload API and project cleanup', () => {
     expect(Buffer.from(await original.arrayBuffer())).toEqual(bytes);
   });
 
+  it.each(['jpeg', 'png', 'webp'] as const)('preserves trailing data after a complete %s', async format => {
+    const image = await fixture()[format]().toBuffer();
+    const bytes = Buffer.concat([image, Buffer.from('mobile photo trailer')]);
+    const response = await post(bytes);
+    expect(response.status).toBe(201);
+    const { id, sizeBytes } = await response.json();
+    expect(sizeBytes).toBe(bytes.length);
+    expect(Buffer.from(await (await read(id)).arrayBuffer())).toEqual(bytes);
+  });
+
   it('reports safe field details and rejects invalid bodies without files or rows', async () => {
     const missing = await post(undefined, type, 'http://localhost/api/uploads');
     expect(missing.status).toBe(400);
@@ -55,7 +67,15 @@ describe('upload API and project cleanup', () => {
     const bytes = await fixture().png().toBuffer();
     const damaged = Buffer.from(bytes);
     damaged.fill(0, damaged.indexOf('IDAT') + 4, damaged.length - 12);
-    const invalid = [undefined, Buffer.alloc(0), Buffer.from('ftypheic'), Buffer.from('fake.png'),
+    for (const empty of [undefined, Buffer.alloc(0)]) {
+      const response = await post(empty);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: {
+        code: 'VALIDATION_ERROR', details: { field: 'body', reason: 'required' },
+      } });
+      expect((await post(empty, type, url, 1)).status).toBe(415);
+    }
+    const invalid = [Buffer.from('ftypheic'), Buffer.from('fake.png'),
       bytes.subarray(0, -1), damaged];
     for (const body of invalid) expect((await post(body)).status).toBe(415);
     expect((await post(bytes, 'image/png')).status).toBe(415);
@@ -101,6 +121,22 @@ describe('upload API and project cleanup', () => {
     expect((await POST(new Request(url, init))).status).toBe(404);
     expect(sqlite.prepare('SELECT id FROM uploads').all()).toEqual([]);
     expect(files()).toEqual([]);
+  });
+
+  it('preserves the database error when removing the unregistered file also fails', async () => {
+    const bytes = await fixture().png().toBuffer();
+    sqlite.exec("CREATE TRIGGER fail_insert BEFORE INSERT ON uploads BEGIN SELECT RAISE(ABORT, 'failed insert'); END");
+    const remove = vi.spyOn(storage, 'removeStoredFile').mockImplementationOnce(() => { throw new Error('failed unlink'); });
+    try {
+      const request = new Request(url, {
+        method: 'POST', headers: { 'Content-Type': type }, body: new Uint8Array(bytes),
+      });
+      await expect(createUpload('default-project', request)).rejects.toThrow('failed insert');
+      expect(remove).toHaveBeenCalledOnce();
+      expect(sqlite.prepare('SELECT id FROM uploads').all()).toEqual([]);
+    } finally {
+      remove.mockRestore();
+    }
   });
 
   it('distinguishes missing ids, expired uploads and missing local bytes', async () => {

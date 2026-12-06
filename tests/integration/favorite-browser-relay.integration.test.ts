@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import Database from 'better-sqlite3';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 
 import { createIntegrationRuntime } from '../helpers/integration';
@@ -26,6 +26,33 @@ describe('favorite browser relay integration', () => {
   afterAll(() => {
     sqlite.close();
     runtime.cleanup();
+  });
+
+  it('returns 410 without fetching a stale remote URL for a removed managed image', async () => {
+    // Model an inconsistent historical row that current CHECK constraints prevent writing.
+    sqlite.exec(`
+      INSERT INTO generations(id,session_id,prompt,status,created_at,updated_at)
+        VALUES ('deleted-g','default-session','pin','completed','now','now');
+      INSERT INTO generation_jobs(id,generation_id,provider,model,status,created_at,updated_at)
+        VALUES ('deleted-j','deleted-g','fal','model','completed','now','now');
+    `);
+    sqlite.pragma('ignore_check_constraints = ON');
+    try {
+      sqlite.exec(`INSERT INTO images(id,generation_job_id,"index",source_kind,remote_url,removed_at,removal_reason,content_type,created_at)
+        VALUES ('deleted-i','deleted-j',0,'managed','https://v3.fal.media/deleted.png','now','user_deleted','image/png','now')`);
+    } finally {
+      sqlite.pragma('ignore_check_constraints = OFF');
+    }
+    const remoteFetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected remote download'));
+    try {
+      const response = await postPin(new Request('http://localhost/api/images/deleted-i/pin', { method: 'POST' }),
+        { params: Promise.resolve({ id: 'deleted-i' }) });
+      expect(response.status).toBe(410);
+      expect(await response.json()).toMatchObject({ error: { code: 'IMAGE_DELETED' } });
+      expect(remoteFetch).not.toHaveBeenCalled();
+    } finally {
+      remoteFetch.mockRestore();
+    }
   });
 
   it('pins from the server or browser without creating favorites and is idempotent', async () => {

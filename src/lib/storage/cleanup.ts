@@ -36,6 +36,7 @@ export type CleanupOptions = {
 export type CleanupResult = {
   retainedFavorites: number;
   expiredImages: number;
+  expiredUploads: number;
   deletedFiles: number;
   deletedOrphans: number;
   failures: number;
@@ -91,6 +92,7 @@ export function cleanupStoredImages(options: CleanupOptions = {}): CleanupResult
         )
       : 0,
     expiredImages: 0,
+    expiredUploads: 0,
     deletedFiles: 0,
     deletedOrphans: 0,
     failures: 0,
@@ -118,7 +120,6 @@ export function cleanupStoredImages(options: CleanupOptions = {}): CleanupResult
     const unusedCutoff = new Date(now - 86_400_000).toISOString();
     const retentionCutoff = new Date(now - retentionDays * 86_400_000).toISOString();
     function removeExpiredFile(id: string, storagePath: string | null) {
-      result.expiredImages += 1;
       if (!storagePath || options.dryRun) return;
       try {
         removeStoredFile(storagePath);
@@ -138,12 +139,14 @@ export function cleanupStoredImages(options: CleanupOptions = {}): CleanupResult
     }
     for (const upload of listUnusedUploads(unusedCutoff, client)) {
       if (options.dryRun || deleteUnusedUpload(upload.id, client)) {
+        result.expiredUploads += 1;
         removeExpiredFile(upload.id, upload.storagePath);
       }
     }
     if (retentionDays > 0) {
       for (const upload of listExpiredUploads(retentionCutoff, client)) {
         if (options.dryRun || expireUpload(upload.id, retentionCutoff, new Date(now).toISOString(), client)) {
+          result.expiredUploads += 1;
           removeExpiredFile(upload.id, upload.storagePath);
         }
       }
@@ -168,7 +171,10 @@ export function cleanupStoredImages(options: CleanupOptions = {}): CleanupResult
           new Date(now).toISOString(),
           client,
         );
-        if (removed) removeExpiredFile(image.id, removed.storagePath);
+        if (removed) {
+          result.expiredImages += 1;
+          removeExpiredFile(image.id, removed.storagePath);
+        }
       }
     }
 
@@ -222,6 +228,7 @@ export function cleanupStoredImages(options: CleanupOptions = {}): CleanupResult
       event: 'storage.cleanup_completed',
       runId,
       expiredImages: result.expiredImages,
+      expiredUploads: result.expiredUploads,
       deletedFiles: result.deletedFiles,
       deletedOrphans: result.deletedOrphans,
       failures: result.failures,

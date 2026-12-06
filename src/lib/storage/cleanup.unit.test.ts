@@ -105,15 +105,17 @@ describe('stored image cleanup', () => {
       link.run('old',1,'old'); link.run('old',2,'shared'); link.run('new',1,'shared');
       link.run('running',1,'running'); link.run('pending',1,'pending');
       const exists = (id: string) => fs.existsSync(path.join(tempDir, id + '.png'));
-      cleanupStoredImages({ db, retentionDays: 1, dryRun: true });
+      expect(cleanupStoredImages({ db, retentionDays: 1, dryRun: true }))
+        .toMatchObject({ expiredImages: 0, expiredUploads: 2, deletedFiles: 0 });
       expect(exists('unused-old')).toBe(true);
       expect(exists('old')).toBe(true);
       const first = cleanupStoredImages({ db, retentionDays: 0 });
-      expect(first).toMatchObject({ deletedFiles: 1, deletedOrphans: 0, failures: 0 });
+      expect(first).toMatchObject({ expiredImages: 0, expiredUploads: 1, deletedFiles: 1, deletedOrphans: 0, failures: 0 });
       expect(sqlite.prepare("SELECT id FROM uploads WHERE id='unused-old'").get()).toBeUndefined();
       expect(exists('unused-old')).toBe(false);
       expect(exists('old')).toBe(true);
-      cleanupStoredImages({ db, retentionDays: 1 });
+      expect(cleanupStoredImages({ db, retentionDays: 1 }))
+        .toMatchObject({ expiredImages: 0, expiredUploads: 1, deletedFiles: 1 });
       expect(exists('old')).toBe(false);
       expect(sqlite.prepare("SELECT * FROM uploads WHERE id='old'").get()).toMatchObject({
         width: 2, height: 1, removed_at: expect.any(String), removal_reason: 'retention_expired', storage_path: null,

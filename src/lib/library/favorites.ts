@@ -13,6 +13,7 @@ import {
   projects,
   sessions,
   type DbClient,
+  type Image,
 } from '../db';
 import { ImageUnavailableError, NotFoundError, ValidationError } from '../errors';
 import { getProject } from './projects';
@@ -90,11 +91,10 @@ function toGalleryItem(row: ReturnType<ReturnType<typeof favoriteQuery>['get']>)
   };
 }
 
-function unavailableImage(imageId: string, client: DbClient): never {
-  const image = getImage(imageId, client);
+function unavailableImage(image: Image): never {
   const availability = getImageAvailability(image);
   if (availability !== 'available') throw new ImageUnavailableError(availability);
-  throw new NotFoundError(`Image not found: ${imageId}`);
+  throw new NotFoundError(`Image not found: ${image.id}`);
 }
 
 function insertFavorite(imageId: string, client: DbClient): void {
@@ -108,7 +108,7 @@ function insertFavorite(imageId: string, client: DbClient): void {
       isNull(images.removedAt),
     ))
     .get();
-  if (!image) unavailableImage(imageId, client);
+  if (!image) unavailableImage(getImage(imageId, client));
   client.insert(favorites)
     .values({ id: randomUUID(), imageId, createdAt: new Date().toISOString() })
     .onConflictDoNothing({ target: favorites.imageId })
@@ -125,7 +125,7 @@ function promoteStoredImage(
   try {
     keepFile = client.transaction(tx => {
       const promoted = promoteRemoteImageToManaged(imageId, stored, tx);
-      if (!promoted && isRemoteImagePinRequired(imageId, tx)) unavailableImage(imageId, tx);
+      if (!promoted && isRemoteImagePinRequired(imageId, tx)) unavailableImage(getImage(imageId, tx));
       onManaged?.(tx);
       return promoted;
     }, { behavior: 'immediate' });
@@ -139,11 +139,10 @@ function promoteStoredImage(
 
 async function ensureManagedImage(imageId: string, client: DbClient, onManaged?: (tx: DbClient) => void) {
   const image = getImage(imageId, client);
-  if (image.sourceKind === 'managed' && image.storagePath && !image.removedAt) {
+  if (!isRemoteImagePinRequired(image)) {
     if (onManaged) client.transaction(onManaged, { behavior: 'immediate' });
     return false;
   }
-  if (image.remoteUrl === null) unavailableImage(imageId, client);
   const job = getGenerationJob(image.generationJobId, client);
   const stored = await downloadAndStore(image.remoteUrl, {
     proxyMappedHostRules: job ? providerRemoteHostRules(job.provider as ProviderId, job.model) : [],
@@ -165,11 +164,13 @@ export function pinRemoteImage(imageId: string, stored: DownloadAndStoreResult, 
 }
 
 /** Returns whether a browser relay still needs bytes for this image. */
+export function isRemoteImagePinRequired(image: Image): image is Image & { remoteUrl: string };
+export function isRemoteImagePinRequired(imageId: string, client?: DbClient): boolean;
 export function isRemoteImagePinRequired(
-  imageId: string,
+  imageOrId: Image | string,
   client: DbClient = db,
 ): boolean {
-  const image = getImage(imageId, client);
+  const image = typeof imageOrId === 'string' ? getImage(imageOrId, client) : imageOrId;
   if (
     image.sourceKind === 'managed' &&
     image.storagePath !== null &&
@@ -184,7 +185,7 @@ export function isRemoteImagePinRequired(
   ) {
     return true;
   }
-  unavailableImage(imageId, client);
+  unavailableImage(image);
 }
 
 export function getFavoriteByImageId(

@@ -39,7 +39,7 @@ job-engine
 
 ### 项目上传与清理
 
-`storeUploadedImage(request)` 将 octet-stream 写入 `.tmp`，核对声明长度、流式计数和图像结束标记，再使用 sharp 完整解码。校验通过后原子移动原文件，library 在插入 uploads 的事务中再次检查项目；事务失败会删除已移动文件。
+`storeUploadedImage(request)` 将 octet-stream 写入 `.tmp`，核对声明长度与流式计数。PNG 按块确认 IEND 完整，WebP 核对 RIFF 声明长度，三种格式均由 sharp 完整解码。手机照片的容器尾部附加数据随原图保存。校验通过后原子移动原文件，library 在插入 uploads 的事务中再次检查项目；事务失败会删除已移动文件。
 
 孤儿扫描与目录归属检查共用 images、videos、uploads 的路径集合。未使用且超过 24 小时的上传通过带无引用条件的 DELETE 移除。已使用的上传在保留期大于零、所有关联生成均过期且无 pending/running 引用时软删除。两条路径都在数据库写入成功后删除文件。
 

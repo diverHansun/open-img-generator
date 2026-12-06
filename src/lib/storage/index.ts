@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import {
+  FieldValidationError,
   NotFoundError,
   PayloadTooLargeError,
   UnsupportedMediaTypeError,
@@ -302,6 +303,7 @@ function parseRetryAfterMs(response: Response): number | undefined {
 
 class BodyTooLargeError extends StorageError {}
 class InvalidBodyError extends StorageError {}
+class EmptyBodyError extends InvalidBodyError {}
 
 async function writeResponseToTemporary(
   response: Response,
@@ -314,7 +316,12 @@ async function writeResponseToTemporary(
     throw new BodyTooLargeError('Image exceeds the maximum allowed size');
   }
   const body = response.body;
-  if (!body) throw new InvalidBodyError('Image response has no body');
+  if (!body) {
+    if (declaredLength !== null && declaredLength > 0) {
+      throw new InvalidBodyError('Image response has no body');
+    }
+    throw new EmptyBodyError('Image response has no body');
+  }
 
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let file: number | null = null;
@@ -368,7 +375,7 @@ async function writeResponseToTemporary(
     if (file !== null) fs.closeSync(file);
     reader?.releaseLock();
   }
-  if (sizeBytes === 0) throw new InvalidBodyError('Image response is empty');
+  if (sizeBytes === 0) throw new EmptyBodyError('Image response is empty');
   return { sizeBytes, prefix };
 }
 
@@ -679,21 +686,24 @@ export async function storeBrowserImageStream(
   }
 }
 
-// Some decoders recover all pixels even when the container's end marker was lost.
+// libvips can decode a PNG's pixels without consuming the final IEND chunk.
 function assertUploadComplete(file: string, contentType: string, size: number, prefix: BytePrefix) {
-  if (contentType === 'image/webp') {
-    if (Buffer.from(prefix).readUInt32LE(4) + 8 !== size) throw new UnsupportedMediaTypeError('Incomplete WebP');
-    return;
+  if (contentType === 'image/webp' && Buffer.from(prefix).readUInt32LE(4) + 8 > size) {
+    throw new UnsupportedMediaTypeError('Incomplete WebP');
   }
-  const end = contentType === 'image/png'
-    ? Buffer.from('0000000049454e44ae426082', 'hex')
-    : Buffer.from([0xff, 0xd9]);
-  const tail = Buffer.alloc(end.length);
+  if (contentType !== 'image/png') return;
+
   const fd = fs.openSync(file, 'r');
   try {
-    if (size < end.length || fs.readSync(fd, tail, 0, tail.length, size - tail.length) !== tail.length || !end.equals(tail)) {
-      throw new UnsupportedMediaTypeError('Incomplete image');
+    const header = Buffer.alloc(8);
+    let pos = 8; // Skip the PNG signature.
+    while (pos + 12 <= size && fs.readSync(fd, header, 0, 8, pos) === 8) {
+      const length = header.readUInt32BE(0);
+      pos += length + 12; // Length, chunk type, payload and CRC.
+      if (pos > size) break;
+      if (header.readUInt32BE(4) === 0x49454e44 && length === 0) return; // IEND
     }
+    throw new UnsupportedMediaTypeError('Incomplete PNG');
   } finally {
     fs.closeSync(fd);
   }
@@ -731,6 +741,9 @@ export async function storeUploadedImage(request: Request) {
     return { ...moveTemporaryImage(source, contentType), width, height };
   } catch (err) {
     if (err instanceof BodyTooLargeError) throw new PayloadTooLargeError('Upload exceeds 25 MiB');
+    if (err instanceof EmptyBodyError) {
+      throw new FieldValidationError('Upload body is required', { field: 'body', reason: 'required' });
+    }
     if (err instanceof InvalidBodyError) throw new UnsupportedMediaTypeError('Invalid image body');
     throw err;
   } finally {

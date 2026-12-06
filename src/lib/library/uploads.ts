@@ -15,7 +15,11 @@ export async function createUpload(projectId: string, request: Request, client: 
       tx.insert(uploads).values({ id, projectId, ...stored, createdAt: new Date().toISOString() }).run();
     }, { behavior: 'immediate' });
   } catch (error) {
-    removeStoredFile(stored.storagePath);
+    try {
+      removeStoredFile(stored.storagePath);
+    } catch {
+      // Orphan cleanup retries removal. Preserve the original database error.
+    }
     throw error;
   }
   const { width, height, sizeBytes, contentType } = stored;
