@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { build } from 'esbuild';
 
 import { providerMetadataData } from '../src/lib/provider-config/provider-metadata-data.js';
 
@@ -125,8 +126,15 @@ try {
     environment[provider.credentialName] = '';
   }
 
+  // The host prepares only the pure SVG builder. The target Electron runtime
+  // must rasterize it with its own architecture-specific sharp installation.
+  const svgBuilder = path.join(temporaryRoot, 'markup-svg.cjs');
+  await build({
+    entryPoints: [path.join(projectRoot, 'src/lib/image-edit/markup/svg.ts')],
+    bundle: true, platform: 'neutral', format: 'cjs', outfile: svgBuilder,
+  });
   const sharpProbe = await run(electronExecutable, [
-    path.join(projectRoot, 'scripts/probe-sharp-runtime.cjs'), environment.NODE_PATH, arch,
+    path.join(projectRoot, 'scripts/probe-sharp-runtime.cjs'), environment.NODE_PATH, arch, svgBuilder,
   ], environment, temporaryRoot);
   console.info(sharpProbe.trim());
   await run(
