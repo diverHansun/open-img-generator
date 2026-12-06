@@ -1,6 +1,7 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const shared = globalThis as typeof globalThis & { mediaInputSemaphore?: unknown };
+beforeEach(() => { delete shared.mediaInputSemaphore; });
 afterEach(() => {
   delete shared.mediaInputSemaphore;
   vi.unstubAllEnvs();

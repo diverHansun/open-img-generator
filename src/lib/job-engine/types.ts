@@ -1,3 +1,5 @@
+import type { GenerationInput, GenerationInputView } from '../generation-input';
+export type { GenerationInput, GenerationInputView } from '../generation-input';
 import type {
   ProviderDiagnostic,
   ProviderId,
@@ -35,21 +37,6 @@ export type GenerationStatus =
   | 'completed'
   | 'failed'
   | 'cancelled';
-
-export type GenerationInput = {
-  number: number;
-  role: 'main' | 'reference';
-  source: 'generated' | 'uploaded';
-  id: string;
-};
-
-export type GenerationInputView = Omit<GenerationInput, 'id'> & {
-  id: string | null;
-  url: string | null;
-  width: number | null;
-  height: number | null;
-  removed: boolean;
-};
 
 export type JobView = {
   sentPrompt?: string;

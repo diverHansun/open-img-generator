@@ -33,7 +33,12 @@ beforeEach(async () => {
   vi.stubEnv('JOB_WORKER_ENABLED', 'false');
   png = await sharp({ create: { width: 128, height: 64, channels: 3, background: 'green' } }).png().toBuffer();
 });
-afterEach(() => { vi.restoreAllMocks(); runtime.cleanup(); vi.unstubAllEnvs(); });
+afterEach(() => {
+  delete (globalThis as typeof globalThis & { mediaInputSemaphore?: unknown }).mediaInputSemaphore;
+  vi.restoreAllMocks();
+  runtime.cleanup();
+  vi.unstubAllEnvs();
+});
 
 const job = (id: string) => getGenerationWithJobsAndImages(id, db)!.jobs[0];
 const view = async (id: string) => (await detail(new Request('http://localhost'), { params: Promise.resolve({ id }) })).json();
@@ -272,9 +277,9 @@ it('rejects legacy image inputs before submit, but recovers a paid v1 handle and
     width:128, height:64, contentType:'image/png', index:0};
   submit.mockResolvedValue({kind:'sync',images:[response]});
   vi.spyOn(adapter() as DoubaoProvider, 'poll').mockResolvedValue({status:'completed',images:[response]});
-  for (const scenario of ['plain','references','paid']) {
+  for (const scenario of ['plain','empty','references','paid']) {
     const { generationId } = await submitGeneration(payload([], {mode:'text-to-image'}), {db});
-    const legacy = { prompt:'p', count:1, ...(scenario === 'plain' ? {} : {referenceImages:['private-reference']}) };
+    const legacy = { prompt:'p', count:1, ...(scenario === 'plain' ? {} : {referenceImages: scenario === 'empty' ? [] : ['private-reference']}) };
     db.update(generationJobs).set({
       requestSnapshotVersion:1, requestSnapshot:JSON.stringify(legacy),
       ...(scenario === 'paid' ? {phase:'polling', providerHandle:JSON.stringify({providerId:'doubao'})} : {}),
@@ -287,7 +292,7 @@ it('rejects legacy image inputs before submit, but recovers a paid v1 handle and
     if (scenario === 'references') expect(result.jobs[0].error).toMatchObject({code:'INVALID_REQUEST',retryable:false});
     else expect(result.status).toBe('completed');
   }
-  expect(submit).toHaveBeenCalledTimes(1);
+  expect(submit).toHaveBeenCalledTimes(2);
 });
 
 it('releases a slot if another dispatcher owns the lease', async () => {

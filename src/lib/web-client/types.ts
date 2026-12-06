@@ -1,4 +1,4 @@
-import type { GenerationInput, GenerationInputView } from '../job-engine/types';
+import type { GenerationInput, GenerationInputView } from '../generation-input';
 import type { ProviderDiagnostic } from '../providers/error-diagnostics';
 import type { ImageInputCapability, ProviderId } from '../providers/types';
 
@@ -208,7 +208,7 @@ export type DeletedSession = {
 
 export type GenerationSummary = Omit<
   GenerationView,
-  'projectId' | 'jobs' | 'images' | 'inputs' | 'annotations'
+  'projectId' | 'jobs' | 'images' | 'inputs'
 > & {
   jobs: Array<{
     id: string;

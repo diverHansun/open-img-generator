@@ -1,7 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { DbClient } from '../client';
 import { FieldValidationError } from '../../errors';
-import type { GenerationInput, GenerationInputView } from '../../job-engine/types';
+import type { GenerationInput, GenerationInputView } from '../../generation-input';
 
 type InputFile = { storagePath: string; width: number | null; height: number | null };
 

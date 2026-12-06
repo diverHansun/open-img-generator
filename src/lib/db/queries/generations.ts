@@ -2,7 +2,7 @@ import { and, asc, eq, gt, inArray, isNull, isNotNull, lte, or, sql } from 'driz
 import { db, type DbClient } from '../client';
 import { generations, generationJobs, images, sessions, videos } from '../schema';
 import { insertGenerationInput, unavailableInput } from './generation-inputs';
-import type { GenerationInput } from '../../job-engine/types';
+import type { GenerationInput } from '../../generation-input';
 import type { Generation, GenerationJob, Image, Video } from '../schema';
 
 export type GenerationStatus =

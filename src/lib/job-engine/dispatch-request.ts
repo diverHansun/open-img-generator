@@ -23,7 +23,7 @@ export async function buildDispatchRequest(
   job: GenerationJob, queued: QueuedRequest, db: DbClient,
 ): Promise<DispatchRequestResult> {
   const { inputs, referenceImages, ...request } = queued;
-  if (referenceImages !== undefined) return { ok: false, fail: 'unsupported' };
+  if (referenceImages?.length) return { ok: false, fail: 'unsupported' };
   if (!inputs?.length) return { ok: true, request };
   const spec = getModelSpec(job.provider as ProviderId, job.model);
   if (!spec?.capabilities.imageInput || !spec.imageInputLimits) return { ok: false, fail: 'unsupported' };

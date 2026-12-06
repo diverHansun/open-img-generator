@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createIntegrationDb, createStorageDir } from '../helpers/integration';
 
 process.env.FAL_KEY = 'test-fal-key';
@@ -11,6 +11,9 @@ const { cleanup: cleanupStorage } = createStorageDir();
 
 const { POST: postGeneration } = await import('../../src/app/api/generations/route');
 const { GET: getGeneration } = await import('../../src/app/api/generations/[id]/route');
+
+const originalFetch = global.fetch;
+afterEach(() => { global.fetch = originalFetch; });
 
 describe('fan-out generation (Fal + ZenMux)', () => {
   beforeEach(() => {
