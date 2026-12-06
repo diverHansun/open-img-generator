@@ -1,5 +1,6 @@
+import type { GenerationInput, GenerationInputView } from '../job-engine/types';
 import type { ProviderDiagnostic } from '../providers/error-diagnostics';
-import type { ProviderId } from '../providers/types';
+import type { ImageInputCapability, ProviderId } from '../providers/types';
 
 export type { ProviderId };
 
@@ -23,6 +24,7 @@ export type ProviderCapabilities = {
   model: string;
   displayName: string;
   modes: ProviderMode[];
+  imageInput?: ImageInputCapability;
   maxCount: number;
   supportedSizes: string[];
   supportedAspectRatios: string[];
@@ -83,7 +85,8 @@ export type SubmitGenerationPayload = {
   negativePrompt?: string | null;
   seed?: number | null;
   quality?: string | null;
-  referenceImages?: string[] | null;
+  inputs?: GenerationInput[];
+  roleNote?: boolean;
   providerOptions?: Record<string, unknown> | null;
 };
 
@@ -99,12 +102,16 @@ export type SubmitGenerationResponse = {
   links: { self: string };
 };
 
+export type { GenerationInput, GenerationInputView };
+
 export type JobView = {
+  sentPrompt?: string;
   id: string;
   provider: ProviderId;
   model: string;
   status: GenerationStatus;
   error?: {
+    inputNumber?: number;
     code: string;
     message: string;
     retryable: boolean;
@@ -144,6 +151,7 @@ export type ImageView = {
 };
 
 export type GenerationView = {
+  inputs: GenerationInputView[];
   id: string;
   sessionId: string;
   projectId: string;
@@ -200,7 +208,7 @@ export type DeletedSession = {
 
 export type GenerationSummary = Omit<
   GenerationView,
-  'projectId' | 'jobs' | 'images'
+  'projectId' | 'jobs' | 'images' | 'inputs' | 'annotations'
 > & {
   jobs: Array<{
     id: string;

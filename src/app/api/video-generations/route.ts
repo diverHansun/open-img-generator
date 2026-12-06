@@ -1,3 +1,4 @@
+import { getRequestId } from '../../../lib/request-id';
 import { NextResponse } from 'next/server';
 import { ensureWorkerStarted, submitGeneration } from '../../../lib/job-engine';
 import { assertDatabaseReady, db } from '../../../lib/db';
@@ -24,6 +25,6 @@ export async function POST(request: Request) {
       links: { self },
     }, { status: 202, headers: { Location: self } });
   } catch (err) {
-    return handleApiError(err, { structured: true, unexpectedRetryable: false });
+    return handleApiError(err, { structured: true, requestId: getRequestId(request), unexpectedRetryable: false });
   }
 }

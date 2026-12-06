@@ -120,3 +120,13 @@ describe('public job error DTO', () => {
     });
   });
 });
+
+it('only exposes positive integer input numbers when serializing and reading errors', () => {
+  for (const inputNumber of [1, 3, 0, -1, 1.1, 'data:image/png;base64,private', null]) {
+    const stored = serializeSafeJobError('INPUT_IMAGE_INVALID', false, 'INTERNAL_ERROR', undefined, undefined, {inputNumber});
+    const expected = inputNumber === 1 || inputNumber === 3 ? inputNumber : undefined;
+    expect(JSON.parse(stored).inputNumber).toBe(expected);
+    expect(toSafeJobError(JSON.stringify({...JSON.parse(stored), inputNumber}))?.inputNumber).toBe(expected);
+    expect(stored).not.toContain('data:image');
+  }
+});

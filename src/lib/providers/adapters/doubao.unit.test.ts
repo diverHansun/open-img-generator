@@ -79,7 +79,7 @@ describe('DoubaoProvider', () => {
 
     await provider.submit(
       makeNormalizedRequest({
-        referenceImages: ['https://example.com/ref.png'],
+        inputImages: [{ bytes: Buffer.from('hello'), contentType: 'image/png', width: 8, height: 4 }],
         providerOptions: { guidance_scale: 6, model: 'ignored' },
       }),
       'doubao-seedream-4-0-250828',
@@ -87,7 +87,7 @@ describe('DoubaoProvider', () => {
 
     const [, init] = vi.mocked(global.fetch).mock.calls[0] ?? [];
     const body = JSON.parse(init?.body as string);
-    expect(body.image).toEqual(['https://example.com/ref.png']);
+    expect(body.image).toEqual(['data:image/png;base64,aGVsbG8=']);
     expect(body.guidance_scale).toBe(6);
     expect(body.model).toBe('doubao-seedream-4-0-250828');
   });

@@ -1,3 +1,4 @@
+import { toDataUrl } from '../protocols/input-images';
 import type {
   ImageProvider,
   JobHandle,
@@ -111,8 +112,8 @@ function buildRequestBody(
     watermark: true,
   };
   if (req.seed !== undefined) body.seed = req.seed;
-  if (req.referenceImages && req.referenceImages.length > 0) {
-    body.image = req.referenceImages;
+  if (req.inputImages?.length) {
+    body.image = req.inputImages.map(toDataUrl);
   }
 
   for (const [key, value] of Object.entries(req.providerOptions ?? {})) {

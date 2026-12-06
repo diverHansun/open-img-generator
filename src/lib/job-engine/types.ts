@@ -24,7 +24,8 @@ export type SubmitGenerationParams = {
   negativePrompt?: string | null;
   seed?: number | null;
   quality?: string | null;
-  referenceImages?: string[] | null;
+  inputs?: GenerationInput[];
+  roleNote?: boolean;
   providerOptions?: Record<string, unknown> | null;
 };
 
@@ -35,12 +36,29 @@ export type GenerationStatus =
   | 'failed'
   | 'cancelled';
 
+export type GenerationInput = {
+  number: number;
+  role: 'main' | 'reference';
+  source: 'generated' | 'uploaded';
+  id: string;
+};
+
+export type GenerationInputView = Omit<GenerationInput, 'id'> & {
+  id: string | null;
+  url: string | null;
+  width: number | null;
+  height: number | null;
+  removed: boolean;
+};
+
 export type JobView = {
+  sentPrompt?: string;
   id: string;
   provider: ProviderId;
   model: string;
   status: GenerationStatus;
   error?: {
+    inputNumber?: number;
     code: string;
     message: string;
     retryable: boolean;
@@ -84,6 +102,7 @@ export type VideoView = {
 };
 
 export type GenerationView = {
+  inputs: GenerationInputView[];
   id: string;
   sessionId: string;
   projectId: string;

@@ -1,11 +1,14 @@
 import { ValidationError } from '../errors';
 import { sessionExists, type DbClient } from '../db';
 import { getById } from '../providers';
-import type { SubmitGenerationParams } from './types';
+import { resolveInputFiles } from './inputs';
+import { inputError, submissionInputs } from './input-references';
+import type { GenerationInput, SubmitGenerationParams } from './types';
 import { normalizeClientRequestId } from './idempotency';
 
 export type ValidationContext = {
   db: DbClient;
+  inputs?: GenerationInput[];
 };
 
 // This bounds our own request handling and durable snapshots. Exact prompt
@@ -32,6 +35,7 @@ export function validate(
   }
   const count = params.count ?? 1;
   if (!Number.isInteger(count) || count < 1) {
+    if (params.mode === 'image-to-image') throw inputError('count', 'positive_integer_required');
     throw new ValidationError('Count must be a positive integer');
   }
   if (params.seed != null && !Number.isInteger(params.seed)) {
@@ -58,16 +62,7 @@ export function validate(
   if (params.negativePrompt != null && typeof params.negativePrompt !== 'string') {
     throw new ValidationError('Negative prompt must be a string');
   }
-  if (
-    params.referenceImages != null &&
-    (!Array.isArray(params.referenceImages) ||
-      params.referenceImages.some((value) => typeof value !== 'string' || value.trim().length === 0))
-  ) {
-    throw new ValidationError('Reference images must be non-empty strings');
-  }
-  if (params.mode === 'image-to-image' && (!params.referenceImages || params.referenceImages.length === 0)) {
-    throw new ValidationError('Image-to-image mode requires at least one reference image');
-  }
+  const inputs = ctx.inputs ?? submissionInputs(params);
   const seenTargets = new Set<string>();
   let requestedMediaKind: 'image' | 'video' | undefined;
 
@@ -83,10 +78,12 @@ export function validate(
 
     const provider = getById(target.provider);
     if (!provider) {
+      if (params.mode === 'image-to-image') throw inputError('targets', 'provider_unavailable');
       throw new ValidationError(`Provider not enabled: ${target.provider}`);
     }
     const capabilities = provider.capabilities.get(target.model);
     if (!capabilities) {
+      if (params.mode === 'image-to-image') throw inputError('targets', 'model_unavailable');
       throw new ValidationError(`Model not found: ${target.model}`);
     }
     const mode = params.mode ?? 'text-to-image';
@@ -95,6 +92,13 @@ export function validate(
       throw new ValidationError('Image and video targets cannot be mixed');
     }
     requestedMediaKind = mediaKind;
+    if (mode === 'image-to-image') {
+      if (!capabilities.imageInput || !capabilities.modes.includes(mode)) throw inputError('targets', 'image_input_unsupported');
+      if (inputs.length > capabilities.imageInput.maxImages) throw inputError('inputs', 'too_many');
+      if (count > Math.min(capabilities.maxCount, capabilities.imageInput.maxCount ?? capabilities.maxCount)) {
+        throw inputError('count', 'too_many');
+      }
+    }
     if (!capabilities.modes.includes(mode)) {
       throw new ValidationError(`Mode ${mode} not supported by ${target.model}`);
     }
@@ -127,4 +131,5 @@ export function validate(
   if (!sessionExists(params.sessionId, ctx.db)) {
     throw new ValidationError('Session not found');
   }
+  resolveInputFiles(inputs, params.sessionId, ctx.db);
 }

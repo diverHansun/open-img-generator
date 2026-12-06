@@ -63,7 +63,6 @@ export type NormalizedRequest = {
   /** One of the target model's `supportedQualities`. */
   quality?: string;
   inputImages?: InputImage[];
-  referenceImages?: string[];
   providerOptions?: Record<string, unknown>;
 };
 

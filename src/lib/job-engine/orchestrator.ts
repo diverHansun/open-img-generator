@@ -8,6 +8,7 @@ import {
   getGenerationWithJobsAndImages,
   getImageAvailability,
   listFavoriteImageIds,
+  listGenerationInputs,
   requestGenerationCancellation,
   deleteGenerationForHistory,
   sessions,
@@ -24,20 +25,25 @@ import {
 import { assertStorageWritable, removeStoredFile } from '../storage';
 import * as prompt from '../prompt';
 import { getById } from '../providers';
-import type { NormalizedRequest, ProviderCapabilities } from '../providers';
+import type { ProviderCapabilities } from '../providers';
 import { toSafeJobError } from './job-error';
 import { advance, cleanupStagedResultSnapshot } from './lifecycle';
 import { prepareGenerationIdempotency } from './idempotency';
 import {
   createRequestSnapshot,
+  type QueuedRequest,
   REQUEST_SNAPSHOT_VERSION,
 } from './request-snapshot';
 import type {
+  GenerationInput,
   GenerationStatus,
   GenerationTarget,
   GenerationView,
   SubmitGenerationParams,
 } from './types';
+import { readQueuedRequest } from './dispatch-request';
+import { submissionInputs } from './input-references';
+import { closestAspectRatio, mainDimensions } from './inputs';
 import { validate } from './validator';
 
 export type SubmitResult = {
@@ -60,6 +66,7 @@ async function advanceJobsInBatches(
     await Promise.allSettled(
       jobs
         .slice(offset, offset + DETAIL_ADVANCE_BATCH_SIZE)
+        .filter(job => job.phase !== 'queued' || job.providerHandle || !readQueuedRequest(job)?.inputs?.length)
         .map((job) => advance(job, client)),
     );
   }
@@ -69,18 +76,21 @@ function buildNormalizedRequest(
   params: SubmitGenerationParams,
   processedPrompt: string,
   capabilities: ProviderCapabilities,
-): NormalizedRequest {
+  inputs: GenerationInput[],
+  main: Awaited<ReturnType<typeof mainDimensions>>,
+): QueuedRequest {
   return {
     prompt: processedPrompt,
     mode: params.mode,
     width: params.width ?? undefined,
     height: params.height ?? undefined,
-    aspectRatio: params.aspectRatio ?? undefined,
+    aspectRatio: params.aspectRatio ?? (params.width == null && params.height == null
+      ? closestAspectRatio(main, capabilities.supportedAspectRatios) : undefined),
     count: params.count ?? undefined,
     negativePrompt: params.negativePrompt ?? undefined,
     seed: capabilities.supportsSeed ? params.seed ?? undefined : undefined,
     quality: params.quality ?? undefined,
-    referenceImages: params.referenceImages ?? undefined,
+    ...(inputs.length ? { inputs } : {}),
     providerOptions: params.providerOptions ?? undefined,
   };
 }
@@ -90,6 +100,8 @@ function buildDurableJobs(
   processedPrompt: string,
   generationId: string,
   now: string,
+  inputs: GenerationInput[],
+  main: Awaited<ReturnType<typeof mainDimensions>>,
 ) {
   return params.targets.map((target) => {
     const provider = getById(target.provider);
@@ -108,8 +120,9 @@ function buildDurableJobs(
       status: 'pending' as const,
       phase: 'queued' as const,
       requestSnapshot: createRequestSnapshot(
-        buildNormalizedRequest(params, processedPrompt, capabilities),
+        buildNormalizedRequest(params, processedPrompt, capabilities, inputs, main),
       ),
+      sentPrompt: inputs.length ? processedPrompt : undefined,
       requestSnapshotVersion: REQUEST_SNAPSHOT_VERSION,
       attemptCount: 0,
       nextPollAt: now,
@@ -143,18 +156,25 @@ export async function submitGeneration(
     };
   }
 
-  validate(params, { db: ctx.db });
+  const inputs = submissionInputs(params);
+  const main = inputs[0]?.role === 'main' && typeof params.sessionId === 'string'
+    ? await mainDimensions(inputs, params.sessionId, ctx.db) : undefined;
+  validate(params, { db: ctx.db, inputs });
   const now = new Date().toISOString();
   const generationId = randomUUID();
-  const processedPrompt = prompt.process(params.prompt);
-  const jobs = buildDurableJobs(params, processedPrompt, generationId, now);
+  const processedPrompt = prompt.composeSentPrompt({
+    main: prompt.process(params.prompt),
+    roleNote: inputs.length && params.roleNote !== false ? prompt.buildRoleNote(inputs) : undefined,
+  });
+  const jobs = buildDurableJobs(params, processedPrompt, generationId, now, inputs, main);
   const firstTarget = params.targets[0]!;
   const mediaKind = getById(firstTarget.provider)?.capabilities.get(firstTarget.model)?.mediaKind ?? 'image';
   const admission = admitGenerationWithJobs(
     {
       id: generationId,
       sessionId: params.sessionId,
-      prompt: processedPrompt,
+      prompt: params.prompt,
+      inputs,
       status: 'pending',
       mediaKind,
       clientRequestId,
@@ -274,6 +294,7 @@ function toGenerationView(
     mediaKind: generation.mediaKind as 'image' | 'video',
     createdAt: generation.createdAt,
     updatedAt: generation.updatedAt,
+    inputs: listGenerationInputs(generation.id, client),
     jobs: generation.jobs.map((job) => {
       const error = toSafeJobError(job.error);
       const waitingForProvider =
@@ -287,6 +308,7 @@ function toGenerationView(
         model: job.model,
         status: job.status as GenerationStatus,
         error,
+        ...(job.sentPrompt != null ? { sentPrompt: job.sentPrompt } : {}),
         ...(waitingForProvider
           ? {
               waitingForProvider: true,
