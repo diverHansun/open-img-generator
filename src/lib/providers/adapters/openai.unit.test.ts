@@ -77,6 +77,26 @@ describe('OpenAiProvider', () => {
     expect(timeout).toHaveBeenCalledWith(SYNC_IMAGE_GENERATION_TIMEOUT_MS);
   });
 
+  it('posts ordered image URLs and allowlisted settings to the JSON edits endpoint', async () => {
+    mockJson(200, { data: [{ b64_json: 'aGk=' }] });
+    const model = 'gpt-image-2.6-flare';
+    await provider.submit(makeNormalizedRequest({
+      prompt: 'edit', aspectRatio: '2:3', quality: 'high', count: 2,
+      inputImages: [
+        { bytes: Buffer.from('one'), contentType: 'image/jpeg', width: 32, height: 16 },
+        { bytes: Buffer.from('two'), contentType: 'image/png', width: 16, height: 16 },
+      ],
+      providerOptions: { complexity: 'low', images: 'override', mask: 'override', n: 9 },
+    }), model);
+    const { url, init, body } = sentRequest();
+    expect(url).toBe('https://api.openai.com/v1/images/edits');
+    expect(init.method).toBe('POST');
+    expect(body).toEqual({
+      model, prompt: 'edit', n: 2, size: '1024x1536', quality: 'high', complexity: 'low',
+      images: [{ image_url: 'data:image/jpeg;base64,b25l' }, { image_url: 'data:image/png;base64,dHdv' }],
+    });
+  });
+
   it('omits quality when none was chosen and filters provider options', async () => {
     mockJson(200, { data: [{ b64_json: 'aGk=' }] });
 

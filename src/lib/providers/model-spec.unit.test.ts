@@ -111,3 +111,8 @@ it.each([{ maxImages: 0 }, { maxImages: 1.5 }, { maxImages: 1, maxCount: -2 }])(
       .toThrow('Invalid image input');
   },
 );
+
+it('declares the FLUX short edge and pixel limits for input adaptation', () => {
+  const limits = getModelSpec('openrouter', 'black-forest-labs/flux-3-image')?.imageInputLimits;
+  expect(limits).toMatchObject({ encoding: 'data-url', minEdge: 256, maxPixels: 16_777_216 });
+});

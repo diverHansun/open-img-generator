@@ -334,3 +334,62 @@ it('a worker tick admits at most N simultaneous image submits while plain jobs c
   await runWorkerOnce();
   expect(submit).toHaveBeenCalledTimes(n + 3);
 });
+
+it.each([false, true])('dispatches the three provider wire formats (with input images: %s)', async withInputs => {
+  vi.stubEnv('OPENAI_API_KEY', 'test');
+  vi.stubEnv('OPENROUTER_API_KEY', 'test');
+  vi.stubEnv('GEMINI_API_KEY', 'test');
+  const jpeg = await sharp(png).jpeg().toBuffer();
+  const refs = withInputs ? [await upload(2, 'reference', jpeg), await upload(5, 'main', png)] : [];
+  const targets = [
+    { provider: 'openai', model: 'gpt-image-2.6-flare' },
+    { provider: 'openrouter', model: 'openai/gpt-image-2.6-flare' },
+    { provider: 'google', model: 'gemini-3-pro-image' },
+  ] as const;
+  const bodies = new Map<string, unknown>();
+  server.use(
+    http.post('https://api.openai.com/v1/images/' + (withInputs ? 'edits' : 'generations'), async ({ request }) => {
+      bodies.set('openai', await request.json());
+      return goodResponse();
+    }),
+    http.post('https://openrouter.ai/api/v1/images', async ({ request }) => {
+      bodies.set('openrouter', await request.json());
+      return goodResponse();
+    }),
+    http.post(/^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3-pro-image:generateContent$/, async ({ request }) => {
+      bodies.set('google', await request.json());
+      return HttpResponse.json({ candidates: [{ content: { parts: [
+        { inlineData: { mimeType: 'image/png', data: png.toString('base64') } },
+      ] } }] });
+    }),
+  );
+
+  const request = payload(refs, {
+    mode: withInputs ? 'image-to-image' : 'text-to-image', targets: [...targets],
+    aspectRatio: '1:1', roleNote: false,
+  });
+  const res = await post(request);
+  expect(res.status).toBe(202);
+  const { id } = await res.json();
+  await runWorkerOnce();
+  await runWorkerOnce();
+  expect((await view(id)).status).toBe('completed');
+
+  const parts = [
+    { inlineData: { mimeType: 'image/png', data: png.toString('base64') } },
+    { inlineData: { mimeType: 'image/jpeg', data: jpeg.toString('base64') } },
+  ];
+  const urls = parts.map(({ inlineData }) => 'data:' + inlineData.mimeType + ';base64,' + inlineData.data);
+  expect(bodies.get('openai')).toEqual({
+    model: targets[0].model, prompt: request.prompt, n: 1, size: '1024x1024',
+    ...(withInputs && { images: urls.map(url => ({ image_url: url })) }),
+  });
+  expect(bodies.get('openrouter')).toEqual({
+    model: targets[1].model, prompt: request.prompt, aspect_ratio: '1:1',
+    ...(withInputs && { input_references: urls.map(url => ({ type: 'image_url', image_url: { url } })) }),
+  });
+  expect(bodies.get('google')).toEqual({
+    contents: [{ role: 'user', parts: [...(withInputs ? parts : []), { text: request.prompt }] }],
+    generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '1:1', imageSize: '1K' } },
+  });
+});

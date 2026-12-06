@@ -129,6 +129,26 @@ describe('OpenRouterProvider', () => {
     },
   );
 
+  it('posts ordered, nested image URL references to the shared images endpoint', async () => {
+    mockJson(200, ok);
+    const model = 'meta/muse-image';
+    await provider.submit(makeNormalizedRequest({
+      prompt: 'edit',
+      inputImages: [
+        { bytes: Buffer.from('one'), contentType: 'image/webp', width: 32, height: 16 },
+        { bytes: Buffer.from('two'), contentType: 'image/png', width: 16, height: 16 },
+      ],
+      providerOptions: { input_references: 'override', images: ['wrong protocol'] },
+    }), model);
+    expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe('https://openrouter.ai/api/v1/images');
+    expect(sentBody()).toEqual({
+      model, prompt: 'edit', input_references: [
+        { type: 'image_url', image_url: { url: 'data:image/webp;base64,b25l' } },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,dHdv' } },
+      ],
+    });
+  });
+
   it('sends only the prompt to Muse Image', async () => {
     mockJson(200, ok);
     await provider.submit(

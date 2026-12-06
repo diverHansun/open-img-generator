@@ -7,6 +7,13 @@ import type {
   SubmitResult,
 } from './types';
 
+// Application transport budget for data URLs when the endpoint publishes no smaller byte limit.
+export const DATA_URL_INPUT_LIMITS: ImageInputLimits = {
+  encoding: 'data-url',
+  formats: INPUT_IMAGE_FORMATS,
+  maxBytes: 10 * 1024 * 1024,
+};
+
 /**
  * Internal provider metadata. Profiles deliberately remain provider-specific;
  * only `capabilities` is projected into the public catalog.

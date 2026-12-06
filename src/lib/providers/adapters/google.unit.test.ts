@@ -67,6 +67,23 @@ describe('GoogleProvider', () => {
     });
   });
 
+  it('sends raw base64 inlineData parts before text and keeps Lite text-only', async () => {
+    mockJson(200, imageResponse);
+    const request = makeNormalizedRequest({ prompt: 'edit', inputImages: [
+      { bytes: Buffer.from('one'), contentType: 'image/webp', width: 32, height: 16 },
+      { bytes: Buffer.from('two'), contentType: 'image/png', width: 16, height: 16 },
+    ] });
+    expect((await provider.submit(request, 'gemini-3-pro-image')).kind).toBe('sync');
+    const [, init] = vi.mocked(global.fetch).mock.calls[0];
+    expect(JSON.parse(init!.body as string).contents).toEqual([{ role: 'user', parts: [
+      { inlineData: { mimeType: 'image/webp', data: 'b25l' } },
+      { inlineData: { mimeType: 'image/png', data: 'dHdv' } },
+      { text: 'edit' },
+    ] }]);
+    expect((await provider.submit(request, 'gemini-3.1-flash-lite-image')).kind).toBe('failed');
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('defaults to 1:1 at 1K and ignores sizes the model does not support', async () => {
     mockJson(200, imageResponse);
     await provider.submit(

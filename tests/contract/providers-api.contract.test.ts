@@ -22,3 +22,36 @@ describe('GET /api/providers', () => {
     expect(JSON.stringify(body)).not.toContain('imageInputLimits');
   });
 });
+
+it('publishes verified image counts and exactly six markup models across the catalog', async () => {
+  vi.mocked(hasCredential).mockReturnValue(true);
+  const providers: ProviderInfo[] = await getProviders().json();
+  const models = providers.flatMap(p => p.models);
+  const counts = (provider: string) => Object.fromEntries(models
+    .filter(m => m.providerId === provider && m.imageInput)
+    .map(m => [m.model, m.imageInput!.maxImages]));
+  expect(counts('openai')).toEqual({
+    'gpt-image-2.5-sunburst': 16, 'gpt-image-2.5-flare': 16,
+    'gpt-image-2.6-sunburst': 16, 'gpt-image-2.6-flare': 16,
+  });
+  expect(counts('openrouter')).toEqual({
+    'openai/gpt-image-2.5-sunburst': 16, 'openai/gpt-image-2.5-flare': 16,
+    'openai/gpt-image-2.6-sunburst': 16, 'openai/gpt-image-2.6-flare': 16,
+    'google/gemini-nano-banana-2.1': 14, 'x-ai/grok-imagine-image-2.0': 5,
+    'qwen/qwen-image-2.1-pro': 10, 'qwen/qwen-image-2.1-turbo': 10,
+    'black-forest-labs/flux-3-image': 10, 'meta/muse-image': 10,
+    'microsoft/mai-image-2.6': 5, 'microsoft/mai-image-2.6-flash': 5,
+  });
+  expect(counts('google')).toEqual({
+    'gemini-nano-banana-2.1': 14, 'gemini-3.1-flash-image': 14, 'gemini-3-pro-image': 14,
+  });
+  expect(models.find(m => m.providerId === 'google' && m.model === 'gemini-3.1-flash-lite-image')?.modes)
+    .toEqual(['text-to-image']);
+  expect(models.filter(m => m.imageInput?.regionControl === 'markup')
+    .map(m => m.providerId + ':' + m.model).sort()).toEqual([
+    'openai:gpt-image-2.5-flare', 'openai:gpt-image-2.5-sunburst',
+    'openai:gpt-image-2.6-flare', 'openai:gpt-image-2.6-sunburst',
+    'openrouter:openai/gpt-image-2.6-flare', 'openrouter:openai/gpt-image-2.6-sunburst',
+  ]);
+  expect(JSON.stringify(providers)).not.toContain('imageInputLimits');
+});
