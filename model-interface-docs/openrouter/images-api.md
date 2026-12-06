@@ -1,7 +1,7 @@
 # OpenRouter Image API 接口文档
 
-> 来源：根据 OpenRouter 官方文档和公开的模型发现接口整理，整理时间 2026-10-25。
-> - 生图指南：https://openrouter.ai/docs/features/multimodal/image-generation
+> 来源：根据 OpenRouter 官方文档和公开的模型发现接口整理，整理时间 2026-10-25；`input_references`、`markup` 及全部 12 款模型输入上限于 **2026-12-06** 对照官方文档与实时发现接口核实更新。
+> - 生图与编辑指南：https://openrouter.ai/docs/guides/overview/multimodal/image-generation
 > - 错误说明：https://openrouter.ai/docs/api/reference/errors-and-debugging
 > - 模型发现：`GET https://openrouter.ai/api/v1/images/models`（无需 Key）
 > - 端点详情：`GET https://openrouter.ai/api/v1/images/models/{model}/endpoints`
@@ -33,7 +33,8 @@
 | `background` | `auto` / `transparent` / `opaque` |
 | `output_compression` | 0–100 |
 | `seed` | 部分模型支持 |
-| `input_references` | 参考图（图生图），本期不接 |
+| `input_references` | 参考图数组（图生图，Branch 1 Stage 1d 接入），每项形态为 `{ "type": "image_url", "image_url": { "url": "<data URL>" } }`（与 OpenAI 直连的外层结构不同，不可共用） |
+| `markup` | 顶层标注引导图层（Branch 2 Stage 2c 接入），形态为 `{ "type": "image_url", "image_url": { "url": "<透明 PNG data URL>" } }`；GPT Image 2.6 按官方 Image API 指南支持（发现接口未单列 `markup`，以授权实测 LIVE-1 为准） |
 | `provider` | 路由控制：`only`、`order`、`ignore`、`sort`、`allow_fallbacks`、`options` |
 
 **每个模型实际接受哪些参数，以端点详情里的 `supported_parameters` 为准**；表里没有的键表示不支持。
@@ -85,7 +86,22 @@
 | `microsoft/mai-image-2.6-flash` | MAI-Image 2.6 Flash | Microsoft AI | 1 | 同上 | — | — | 低延迟低价档 | 按 token（2026-11-09 补充） |
 | `meta/muse-image` | Muse Image | Meta | — | — | — | — | — | $0.01 / 张 |
 
-### 关于 Meta Muse Image
+### 图生图输入上限与约束（2026-12-06 公开 endpoint discovery 实时核实）
+
+| 模型 slug | `maxImages` | 区域控制 / 补充限制 |
+|---|---:|---|
+| `openai/gpt-image-2.6-sunburst`、`openai/gpt-image-2.6-flare` | 16 | 支持 `markup`（官方指南确认，LIVE-1 实测验收） |
+| `openai/gpt-image-2.5-sunburst`、`openai/gpt-image-2.5-flare` | 16 | 本期不声明 `markup` |
+| `google/gemini-nano-banana-2.1` | 14 | — |
+| `x-ai/grok-imagine-image-2.0` | 5 | — |
+| `qwen/qwen-image-2.1-pro`、`qwen/qwen-image-2.1-turbo` | 10 | — |
+| `black-forest-labs/flux-3-image` | 10 | 短边 ≥ 256px，总像素 ≤ 16,777,216 |
+| `microsoft/mai-image-2.6`、`microsoft/mai-image-2.6-flash` | 5 | — |
+| `meta/muse-image` | 10 | 2026-12-06 复核发现接口已返回有效端点与 10 张上限（下文早期“端点为空”备注已过时） |
+
+> 注：普通上游若未在发现接口明示单张字节上限，区分厂商硬上限与本应用保守传输预算。
+
+### 关于 Meta Muse Image（历史备注）
 
 模型页显示在售（$0.01/张，P50 延迟约 17 秒，可用率 99%），介绍为"先推理再出图"的 agent 型生图模型，支持文生图、编辑、多图合成。但发现接口里它的 `supported_parameters` 为空，端点详情返回的 `endpoints` 也是空数组，**没有声明任何可调参数**。
 

@@ -20,6 +20,7 @@ src/
     ├── db/                       →  docs/mvp/db/              （已有 · 扩表已修订）
     ├── storage/                  →  docs/mvp/storage/         （已有 · 基本不动）
     ├── video-generation/        →  docs/mvp/video-generation/（Seedance 视频纵切）
+    ├── image-edit/（规划中）     →  docs/mvp/image-edit/      （图片编辑工作台：标注与按模型编译）
     ├── prompt/                   →  docs/mvp/prompt/          （已有 · 基本不动）
     ├── web-client/               →  docs/mvp/web-client/      （文档已补）
     ├── library/                  →  docs/mvp/library/         （已实现：资产域与只读历史）
@@ -39,6 +40,8 @@ src/
 | `src/lib/storage/` | `docs/mvp/storage/` | 基本不动 | 图片转存 |
 | `src/lib/video-generation/` | `docs/mvp/video-generation/` | **方案确认** | Seedance 文生视频、视频转存与保留 |
 | `src/lib/prompt/` | `docs/mvp/prompt/` | 基本不动 | prompt 预处理 |
+| 跨模块：db、storage、api、job-engine、providers、web-ui | `docs/mvp/image-to-image/` | **规划中** | 图生图：输入图上传与引用、主图/参考图、角色说明、图片输入能力声明；分 `frontend/`、`backend/` |
+| `src/lib/image-edit/`（新） | `docs/mvp/image-edit/` | **规划中** | 图片编辑工作台：画布标注、按模型能力编译标注、版本缩略图；分 `frontend/`、`backend/` |
 
 **刻意不建**: `docs/mvp/controllers/`、`services/`、`repositories/`。
 
