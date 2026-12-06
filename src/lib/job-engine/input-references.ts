@@ -31,12 +31,6 @@ export function parseInputReferences(value: unknown): GenerationInput[] {
 
 export function submissionInputs(params: SubmitGenerationParams): GenerationInput[] {
   if (Object.hasOwn(params, 'referenceImages')) throw inputError('referenceImages', 'deprecated_use_inputs');
-  if ('annotations' in params && (!Array.isArray(params.annotations) || params.annotations.length)) {
-    throw inputError('annotations', 'annotations_not_supported_yet');
-  }
   if (params.roleNote !== undefined && typeof params.roleNote !== 'boolean') throw inputError('roleNote', 'boolean_required');
-  const inputs = parseInputReferences(params.inputs === undefined ? [] : params.inputs);
-  if (params.mode === 'image-to-image' && !inputs.length) throw inputError('inputs', 'required');
-  if (params.mode !== 'image-to-image' && inputs.length) throw inputError('inputs', 'mode_not_supported');
-  return inputs;
+  return parseInputReferences(params.inputs === undefined ? [] : params.inputs);
 }

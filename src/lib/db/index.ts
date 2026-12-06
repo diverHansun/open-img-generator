@@ -7,3 +7,4 @@ export * from './queries/images';
 export * from './queries/videos';
 export * from './queries/uploads';
 export * from './queries/generation-inputs';
+export * from './queries/generation-annotations';

@@ -1,3 +1,5 @@
+import { imageContentTypeFromMagic } from '../storage/image-container';
+import { validateAnnotations } from '../image-edit/validate';
 import { ValidationError } from '../errors';
 import { sessionExists, type DbClient } from '../db';
 import { getById } from '../providers';
@@ -16,10 +18,54 @@ export type ValidationContext = {
 // independently from this service.
 export const MAX_PROMPT_LENGTH = 16_000;
 
+export function submissionAnnotations(value: unknown) {
+  // Older clients can send an empty array to mean omission.
+  return Array.isArray(value) && value.length === 0 ? undefined : validateAnnotations(value);
+}
+
+const reservedImageOptions = new Set([
+  'annotation', 'annotations', 'annotationsjson', 'annotationnote', 'markup', 'mask',
+  'regioncontrol', 'regioncontrolkind', 'regioncontroldata',
+  'image', 'images', 'imageurl', 'imageurls', 'imagebase64', 'inputimage', 'inputimages',
+  'referenceimage', 'referenceimages', 'inlinedata', 'b64json',
+]);
+
+function validateProviderOptions(value: unknown) {
+  const pending: unknown[] = [value];
+  const visited = new Set<object>();
+  while (pending.length) {
+    const current = pending.pop();
+    if (typeof current === 'string') {
+      const text = current.trimStart();
+      if (/^data:(?:image\/|[^,]*;base64,)/i.test(text) ||
+          imageContentTypeFromMagic(Buffer.from(text.slice(0, 16), 'base64'))) {
+        throw inputError('providerOptions', 'reserved_image_data');
+      }
+    }
+    if (!current || typeof current !== 'object' || visited.has(current)) continue;
+    visited.add(current);
+    if (Array.isArray(current) && typeof current[0] === 'number') {
+      const prefix = current.slice(0, 12);
+      if (prefix.every(n => Number.isInteger(n) && n >= 0 && n <= 255) &&
+          imageContentTypeFromMagic(Uint8Array.from(prefix))) throw inputError('providerOptions', 'reserved_image_data');
+    }
+    if (Object.hasOwn(current, 'version') && Array.isArray(Reflect.get(current, 'items'))) {
+      throw inputError('providerOptions', 'reserved_image_data');
+    }
+    for (const [key, nested] of Object.entries(current)) {
+      if (reservedImageOptions.has(key.replaceAll('_', '').toLowerCase())) {
+        throw inputError('providerOptions', 'reserved_image_data');
+      }
+      pending.push(nested);
+    }
+  }
+}
+
 export function validate(
   params: SubmitGenerationParams,
   ctx: ValidationContext,
-): void {
+  annotations = submissionAnnotations(params?.annotations),
+) {
   if (!params || typeof params !== 'object') {
     throw new ValidationError('Request body must be an object');
   }
@@ -63,6 +109,11 @@ export function validate(
     throw new ValidationError('Negative prompt must be a string');
   }
   const inputs = ctx.inputs ?? submissionInputs(params);
+  if (annotations && params.mode !== 'image-to-image') throw inputError('annotations', 'mode_not_supported');
+  if (annotations && inputs[0]?.role !== 'main') throw inputError('annotations', 'requires_main_image');
+  if (params.mode === 'image-to-image' && !inputs.length) throw inputError('inputs', 'required');
+  if (params.mode !== 'image-to-image' && inputs.length) throw inputError('inputs', 'mode_not_supported');
+  validateProviderOptions(params.providerOptions);
   const seenTargets = new Set<string>();
   let requestedMediaKind: 'image' | 'video' | undefined;
 
@@ -86,6 +137,7 @@ export function validate(
       if (params.mode === 'image-to-image') throw inputError('targets', 'model_unavailable');
       throw new ValidationError(`Model not found: ${target.model}`);
     }
+    if (annotations && !capabilities.imageInput?.regionControl) throw inputError('annotations', 'target_model_unsupported');
     const mode = params.mode ?? 'text-to-image';
     const mediaKind = capabilities.mediaKind ?? 'image';
     if (requestedMediaKind && requestedMediaKind !== mediaKind) {
@@ -132,4 +184,5 @@ export function validate(
     throw new ValidationError('Session not found');
   }
   resolveInputFiles(inputs, params.sessionId, ctx.db);
+  return inputs;
 }

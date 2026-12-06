@@ -1,3 +1,4 @@
+import type { AnnotationSet } from '../image-edit/contract';
 import type { GenerationInput, GenerationInputView } from '../generation-input';
 export type { GenerationInput, GenerationInputView } from '../generation-input';
 import type {
@@ -28,6 +29,7 @@ export type SubmitGenerationParams = {
   quality?: string | null;
   inputs?: GenerationInput[];
   roleNote?: boolean;
+  annotations?: AnnotationSet;
   providerOptions?: Record<string, unknown> | null;
 };
 
@@ -46,6 +48,7 @@ export type JobView = {
   status: GenerationStatus;
   error?: {
     inputNumber?: number;
+    annotationNumber?: number;
     code: string;
     message: string;
     retryable: boolean;

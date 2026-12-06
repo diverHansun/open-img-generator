@@ -1,15 +1,17 @@
-import type { NormalizedRequest, ProviderMode } from '../providers';
+import type { NormalizedRequest, ProviderMode, RegionControlKind } from '../providers';
 
 import type { GenerationInput } from './types';
 import { parseInputReferences } from './input-references';
 
-export type QueuedRequest = Omit<NormalizedRequest, 'inputImages'> & {
+export type QueuedRequest = Omit<NormalizedRequest, 'inputImages' | 'regionControlData'> & {
+  regionControlKind?: RegionControlKind;
   inputs?: GenerationInput[];
   /** Read only from legacy v1 snapshots, including paid tasks awaiting recovery. */
   referenceImages?: string[];
 };
 
 export const REQUEST_SNAPSHOT_VERSION = 2;
+export const ANNOTATED_SNAPSHOT_VERSION = 3;
 export const MAX_REQUEST_SNAPSHOT_BYTES = 128 * 1_024;
 
 const MAX_SNAPSHOT_DEPTH = 8;
@@ -122,16 +124,21 @@ function optionalMode(value: unknown): ProviderMode | undefined {
   return value;
 }
 
-function normalizeRequest(value: unknown, version: 1 | 2): QueuedRequest {
+function normalizeRequest(value: unknown, version: 1 | 2 | 3): QueuedRequest {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw snapshotError();
   const record = value as Record<string, unknown>;
-  if (Object.keys(record).some((key) => !SNAPSHOT_FIELDS.has(key) && key !== (version === 1 ? 'referenceImages' : 'inputs'))) {
+  if (Object.keys(record).some((key) => !SNAPSHOT_FIELDS.has(key) &&
+      !(version === 3 && key === 'regionControlKind') && key !== (version === 1 ? 'referenceImages' : 'inputs'))) {
     throw snapshotError();
   }
   if (typeof record.prompt !== 'string' || record.prompt.length === 0) throw snapshotError();
   const request: QueuedRequest = { prompt: optionalString(record.prompt)! };
   const mode = optionalMode(record.mode);
   if (mode !== undefined) request.mode = mode;
+  if (version === 3) {
+    if (record.regionControlKind !== 'markup' || mode !== 'image-to-image') throw snapshotError();
+    request.regionControlKind = record.regionControlKind;
+  }
   const width = optionalPositiveInteger(record.width);
   const height = optionalPositiveInteger(record.height);
   if ((width === undefined) !== (height === undefined)) throw snapshotError();
@@ -176,8 +183,8 @@ function normalizeRequest(value: unknown, version: 1 | 2): QueuedRequest {
 }
 
 /** Creates the exact validated input that can later be sent to one provider. */
-export function createRequestSnapshot(request: Omit<QueuedRequest, 'referenceImages'>): string {
-  const normalized = normalizeRequest(request, 2);
+export function createRequestSnapshot(request: Omit<QueuedRequest, 'referenceImages'>, version: 2 | 3 = REQUEST_SNAPSHOT_VERSION): string {
+  const normalized = normalizeRequest(request, version);
   return serializeBounded(
     jsonClone(normalized, { depth: 0, keys: 0, seen: new WeakSet() }),
   );
@@ -186,6 +193,7 @@ export function createRequestSnapshot(request: Omit<QueuedRequest, 'referenceIma
 const snapshotParsers = new Map<number, (value: unknown) => QueuedRequest>([
   [1, value => normalizeRequest(value, 1)],
   [2, value => normalizeRequest(value, 2)],
+  [3, value => normalizeRequest(value, 3)],
 ]);
 export function parseRequestSnapshot(
   serialized: string | null,

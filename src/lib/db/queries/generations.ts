@@ -2,6 +2,8 @@ import { and, asc, eq, gt, inArray, isNull, isNotNull, lte, or, sql } from 'driz
 import { db, type DbClient } from '../client';
 import { generations, generationJobs, images, sessions, videos } from '../schema';
 import { insertGenerationInput, unavailableInput } from './generation-inputs';
+import { insertGenerationAnnotations } from './generation-annotations';
+import type { AnnotationSet } from '../../image-edit/contract';
 import type { GenerationInput } from '../../generation-input';
 import type { Generation, GenerationJob, Image, Video } from '../schema';
 
@@ -83,6 +85,7 @@ export type IdempotentCreateGenerationParams = CreateGenerationParams & {
   clientRequestId: string;
   requestHash: string;
   inputs?: GenerationInput[];
+  annotations?: AnnotationSet;
 };
 
 export type GenerationAdmissionResult = {
@@ -263,6 +266,9 @@ export function admitGenerationWithJobs(
         .run();
       for (const input of genParams.inputs ?? []) {
         insertGenerationInput({ ...input, generationId: genParams.id }, tx);
+      }
+      if (genParams.annotations) {
+        insertGenerationAnnotations(genParams.id, genParams.annotations, genParams.createdAt, tx);
       }
       tx.update(sessions)
         .set({ updatedAt: genParams.updatedAt })

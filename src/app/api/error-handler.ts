@@ -163,9 +163,15 @@ function classifyApiError(err: unknown): StructuredApiError {
       const value = err.details[key];
       if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) details[key] = value;
     }
-    for (const key of ['field', 'reason'] as const) {
-      const value = err.details[key];
-      if (typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(value)) details[key] = value;
+    const { field, reason } = err.details;
+    const identifier = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
+    if (typeof reason === 'string' && identifier.test(reason)) details.reason = reason;
+    if (typeof field === 'string') {
+      // An unknown property name comes from the caller. Expose only its known parent.
+      const path = reason === 'unknown_field' ? field.split('.', 1)[0] : field;
+      if (identifier.test(path) || /^strokes\[\d{1,2}\](?:\.points(?:\[\d{1,5}\])?)?$/.test(path)) {
+        details.field = path;
+      }
     }
     return {
       code: 'VALIDATION_ERROR', message: err.message, safeMessage: 'Request validation failed',

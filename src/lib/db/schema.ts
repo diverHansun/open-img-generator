@@ -170,6 +170,13 @@ export const uploads = sqliteTable('uploads', {
     (${t.storagePath} IS NULL AND ${t.removedAt} IS NOT NULL AND ${t.removalReason} IS NOT NULL)`),
 }));
 
+export const generationAnnotations = sqliteTable('generation_annotations', {
+  generationId: text('generation_id').primaryKey().references(() => generations.id, { onDelete: 'cascade' }),
+  formatVersion: integer('format_version').notNull(),
+  annotationsJson: text('annotations_json').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
 export const generationInputs = sqliteTable('generation_inputs', {
   generationId: text('generation_id').notNull().references(() => generations.id, { onDelete: 'cascade' }),
   number: integer('number').notNull(),

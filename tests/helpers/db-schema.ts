@@ -107,6 +107,12 @@ export function initializeTestSchema(sqlite: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS uploads_project_idx ON uploads(project_id);
     CREATE INDEX IF NOT EXISTS uploads_created_at_idx ON uploads(created_at);
+    CREATE TABLE IF NOT EXISTS generation_annotations (
+      generation_id TEXT PRIMARY KEY NOT NULL REFERENCES generations(id) ON DELETE CASCADE,
+      format_version INTEGER NOT NULL,
+      annotations_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS generation_inputs (
       generation_id TEXT NOT NULL REFERENCES generations(id) ON DELETE CASCADE,
       number INTEGER NOT NULL,

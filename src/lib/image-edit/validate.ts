@@ -24,7 +24,7 @@ function record(value: unknown, field: string, number?: number): Record<string, 
 }
 
 function onlyKeys(obj: Record<string, unknown>, keys: readonly string[], field: string, number?: number) {
-  for (const key in obj) {
+  for (const key of Object.keys(obj)) {
     if (!keys.includes(key)) invalid(field + '.' + key, 'unknown_field', number);
   }
 }
@@ -141,6 +141,10 @@ export function validateAnnotations(value: unknown): AnnotationSet | undefined {
   checkBudgets(data.items);
   const items = data.items.map((item, i) => normalizeItem(item, i + 1));
   const annotations = { version: ANNOTATION_FORMAT_VERSION, items } satisfies AnnotationSet;
-  if (Buffer.byteLength(JSON.stringify(annotations), 'utf8') > limits.jsonBytes) invalid('annotations', 'too_large');
+  assertAnnotationJsonSize(JSON.stringify(annotations));
   return annotations;
+}
+
+export function assertAnnotationJsonSize(json: string) {
+  if (Buffer.byteLength(json, 'utf8') > limits.jsonBytes) invalid('annotations', 'too_large');
 }

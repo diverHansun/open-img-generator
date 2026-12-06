@@ -26,10 +26,17 @@ describe('db migration smoke', () => {
       const names = tables.map((t: { name: string }) => t.name);
       expect(names).toContain('sessions');
       expect(names).toContain('projects');
-      expect(names).toEqual(expect.arrayContaining(['uploads', 'generation_inputs']));
+      expect(names).toEqual(expect.arrayContaining(['uploads', 'generation_inputs', 'generation_annotations']));
       expect(sqlite.pragma('table_info(generation_jobs)')).toContainEqual(expect.objectContaining({ name: 'sent_prompt' }));
       expect(sqlite.pragma('index_info(generation_inputs_image_role_idx)').map((column: { name: string }) => column.name))
         .toEqual(['image_id', 'role']);
+      expect(sqlite.pragma('table_info(generation_annotations)')).toMatchObject([
+        { name: 'generation_id', pk: 1, notnull: 1 }, { name: 'format_version', notnull: 1 },
+        { name: 'annotations_json', notnull: 1 }, { name: 'created_at', notnull: 1 },
+      ]);
+      expect(sqlite.pragma('foreign_key_list(generation_annotations)')).toMatchObject([
+        { table: 'generations', from: 'generation_id', to: 'id', on_delete: 'CASCADE' },
+      ]);
       expect(names).toContain('generations');
       expect(names).toContain('generation_jobs');
       expect(names).toContain('images');

@@ -307,6 +307,18 @@ async function main() {
     `);
     createAncillarySchema();
     createInputSchema();
+    createAnnotationSchema();
+  }
+
+  function createAnnotationSchema() {
+    sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS generation_annotations (
+        generation_id TEXT PRIMARY KEY NOT NULL REFERENCES generations(id) ON DELETE CASCADE,
+        format_version INTEGER NOT NULL,
+        annotations_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+    `);
   }
 
   function createInputSchema() {
@@ -835,6 +847,7 @@ async function main() {
         },
       },
     ],
+    [7, { to: 8, up: createAnnotationSchema }],
   ]);
 
   function validateExistingBackup(backupPath, expectedVersion) {

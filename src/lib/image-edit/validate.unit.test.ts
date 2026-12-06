@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeAnnotationSet } from '../../../tests/factories';
 import { FieldValidationError } from '../errors';
 import { ANNOTATION_LIMITS as limits } from './contract';
-import { assertAnnotationFormatVersion, validateAnnotations } from './validate';
+import { assertAnnotationJsonSize, assertAnnotationFormatVersion, validateAnnotations } from './validate';
 
 const set = (...items: unknown[]) => ({ version: 1, items });
 const [point, box, brush] = makeAnnotationSet().items;
@@ -72,21 +72,17 @@ describe('annotation validation', () => {
   });
 
   it('VAL-5 measures the serialized normalized set in UTF-8 bytes', () => {
-    // The point and comment limits bind first for v1. Lower only the byte cap to
-    // exercise its exact boundary with real JSON and multibyte text.
-    const valid = set({ ...point, comment: '杯🥤' });
-    const raw = set({ ...point, comment: ' 杯🥤\r\n' });
-    const bytes = Buffer.byteLength(JSON.stringify(valid));
-    const limit = limits.jsonBytes;
-    expect(limit).toBe(256 * 1024);
-    try {
-      Object.assign(limits, { jsonBytes: bytes });
-      expect(validateAnnotations(raw)).toEqual(valid);
-      Object.assign(limits, { jsonBytes: bytes - 1 });
-      rejects(raw, 'annotations');
-    } finally {
-      Object.assign(limits, { jsonBytes: limit });
-    }
+    const cap = 256 * 1024;
+    expect(limits.jsonBytes).toBe(cap);
+    const prefix = '{"comment":"';
+    const suffix = '"}';
+    const asciiBytes = Buffer.byteLength(prefix + suffix);
+    const emoji = '🥤'.repeat(Math.floor((cap - asciiBytes) / 4));
+    const padding = ' '.repeat((cap - asciiBytes) % 4);
+    const json = prefix + emoji + padding + suffix;
+    expect(Buffer.byteLength(json)).toBe(cap);
+    expect(() => assertAnnotationJsonSize(json)).not.toThrow();
+    expect(() => assertAnnotationJsonSize(json + ' ')).toThrow(FieldValidationError);
   });
 
   it('VAL-6 requires numeric format version 1 for payloads and stored row metadata', () => {

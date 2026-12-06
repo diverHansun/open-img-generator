@@ -42,6 +42,7 @@ const SAFE_JOB_ERRORS = {
     retryable: false,
   },
   INPUT_IMAGE_UNAVAILABLE: { message: 'Input image is unavailable', retryable: false },
+  ANNOTATION_INVALID: { message: 'Annotation data is invalid', retryable: false },
   INPUT_IMAGE_INVALID: { message: 'Input image is invalid', retryable: false },
   INTERNAL_ERROR: {
     message: 'The job could not be completed',
@@ -117,8 +118,8 @@ export function isSafeJobErrorCode(code: unknown): code is SafeJobErrorCode {
  */
 const LEGACY_REFERENCE_MESSAGE = 'The legacy reference image format is no longer supported';
 
-function safeInputNumber(value: unknown) {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? { inputNumber: value } : {};
+function safeNumber(key: 'inputNumber' | 'annotationNumber', value: unknown) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? { [key]: value } : {};
 }
 
 export function serializeSafeJobError(
@@ -127,7 +128,7 @@ export function serializeSafeJobError(
   fallbackCode: SafeJobErrorCode = 'INTERNAL_ERROR',
   diagnostic?: unknown,
   storageDiagnostic?: unknown,
-  input: { inputNumber?: unknown; legacyReference?: boolean } = {},
+  input: { inputNumber?: unknown; annotationNumber?: unknown; legacyReference?: boolean } = {},
 ): string {
   const safeCode = isSafeJobErrorCode(code) ? code : fallbackCode;
   const safeDiagnostic = toSafeProviderDiagnostic(diagnostic);
@@ -135,8 +136,9 @@ export function serializeSafeJobError(
   return JSON.stringify({
     code: safeCode,
     message: safeCode === 'INVALID_REQUEST' && input.legacyReference ? LEGACY_REFERENCE_MESSAGE : SAFE_JOB_ERRORS[safeCode].message,
-    ...safeInputNumber(input.inputNumber),
-    retryable,
+    ...safeNumber('inputNumber', input.inputNumber),
+    ...safeNumber('annotationNumber', input.annotationNumber),
+    retryable: safeCode === 'ANNOTATION_INVALID' ? false : retryable,
     ...(safeDiagnostic === undefined ? {} : { diagnostic: safeDiagnostic }),
     ...(safeStorageDiagnostic === undefined
       ? {}
@@ -180,11 +182,12 @@ export function toSafeJobError(serialized: string | null): JobView['error'] {
     code,
     message: code === 'INVALID_REQUEST' && Reflect.get(parsed, 'message') === LEGACY_REFERENCE_MESSAGE
       ? LEGACY_REFERENCE_MESSAGE : policy.message,
-    ...safeInputNumber(Reflect.get(parsed, 'inputNumber')),
+    ...safeNumber('inputNumber', Reflect.get(parsed, 'inputNumber')),
+    ...safeNumber('annotationNumber', Reflect.get(parsed, 'annotationNumber')),
     // The code controls the public message, while the persisted boolean is
     // deliberately retained: a provider can make an otherwise retryable code
     // terminal for this specific job (for example a non-retryable timeout).
-    retryable: Reflect.get(parsed, 'retryable') as boolean,
+    retryable: code === 'ANNOTATION_INVALID' ? false : Reflect.get(parsed, 'retryable') as boolean,
     ...(diagnostic === undefined ? {} : { diagnostic }),
     ...(storageDiagnostic === undefined ? {} : { storageDiagnostic }),
   };

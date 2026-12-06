@@ -5,7 +5,7 @@ import { prepareInputImages } from '../media-input';
 import { getModelSpec } from '../providers/model-spec-index';
 import type { NormalizedRequest, ProviderId } from '../providers/types';
 import { resolveInputFiles } from './inputs';
-import { parseRequestSnapshot, type QueuedRequest } from './request-snapshot';
+import { ANNOTATED_SNAPSHOT_VERSION, parseRequestSnapshot, type QueuedRequest } from './request-snapshot';
 
 export function readQueuedRequest(job: GenerationJob): QueuedRequest | null {
   try {
@@ -17,12 +17,14 @@ export function readQueuedRequest(job: GenerationJob): QueuedRequest | null {
 
 export type DispatchRequestResult =
   | { ok: true; request: NormalizedRequest }
-  | { ok: false; fail: 'unavailable' | 'invalid' | 'transient' | 'unsupported'; inputNumber?: number };
+  | { ok: false; fail: 'unavailable' | 'invalid' | 'transient' | 'unsupported' | 'annotation_invalid'; inputNumber?: number };
 
 export async function buildDispatchRequest(
   job: GenerationJob, queued: QueuedRequest, db: DbClient,
 ): Promise<DispatchRequestResult> {
-  const { inputs, referenceImages, ...request } = queued;
+  const { inputs, referenceImages, regionControlKind, ...request } = queued;
+  // Fail closed until Stage 2c passes the rendered layer through both adapters.
+  if (job.requestSnapshotVersion === ANNOTATED_SNAPSHOT_VERSION || regionControlKind) return { ok: false, fail: 'annotation_invalid' };
   if (referenceImages?.length) return { ok: false, fail: 'unsupported' };
   if (!inputs?.length) return { ok: true, request };
   const spec = getModelSpec(job.provider as ProviderId, job.model);

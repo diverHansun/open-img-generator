@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "tables": {
     "projects": ["id", "title", "created_at", "updated_at"],
     "sessions": ["id", "project_id", "title", "created_at", "updated_at"],
@@ -57,6 +57,7 @@
       "removed_at", "removal_reason"
     ],
     "uploads": ["id", "project_id", "storage_path", "content_type", "width", "height", "size_bytes", "created_at", "removed_at", "removal_reason"],
+    "generation_annotations": ["generation_id", "format_version", "annotations_json", "created_at"],
     "generation_inputs": ["generation_id", "number", "role", "source", "image_id", "upload_id"],
     "favorites": ["id", "image_id", "created_at"],
     "model_preferences": ["provider", "model", "enabled", "updated_at"]

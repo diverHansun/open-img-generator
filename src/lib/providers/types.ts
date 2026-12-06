@@ -22,10 +22,13 @@ export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 export type ProviderMode = 'text-to-image' | 'image-to-image' | 'text-to-video';
 
+export type RegionControlData = { kind: 'markup'; layer: InputImage };
+export type RegionControlKind = RegionControlData['kind'];
+
 export type ImageInputCapability = {
   maxImages: number;
   maxCount?: number;
-  regionControl?: 'markup';
+  regionControl?: RegionControlKind;
 };
 
 export const INPUT_IMAGE_FORMATS = ['png', 'jpeg', 'webp'] as const;
@@ -63,6 +66,7 @@ export type NormalizedRequest = {
   /** One of the target model's `supportedQualities`. */
   quality?: string;
   inputImages?: InputImage[];
+  regionControlData?: RegionControlData;
   providerOptions?: Record<string, unknown>;
 };
 

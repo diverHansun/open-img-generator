@@ -1,11 +1,9 @@
-import type { ImageInputCapability, InputImage } from '../providers/types';
+import type { RegionControlData, RegionControlKind } from '../providers/types';
 import type { AnnotationSet } from './contract';
 import { renderMarkup } from './markup/render';
 import type { ImageDimensions } from './markup/svg';
 import { buildMarkupNote } from './note';
 
-type RegionControlKind = NonNullable<ImageInputCapability['regionControl']>;
-type RegionControlData = { kind: 'markup'; layer: InputImage };
 type Compiler = {
   note: (annotations: AnnotationSet) => string;
   compile: (annotations: AnnotationSet, size: ImageDimensions) => Promise<RegionControlData>;

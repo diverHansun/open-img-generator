@@ -23,13 +23,16 @@ import {
   ValidationError,
 } from '../errors';
 import { assertStorageWritable, removeStoredFile } from '../storage';
+import type { AnnotationSet } from '../image-edit/contract';
+import { composeAnnotationNote } from '../image-edit';
 import * as prompt from '../prompt';
 import { getById } from '../providers';
 import type { ProviderCapabilities } from '../providers';
 import { toSafeJobError } from './job-error';
 import { advance, cleanupStagedResultSnapshot } from './lifecycle';
-import { prepareGenerationIdempotency } from './idempotency';
+import { hashGenerationPayload, normalizeClientRequestId } from './idempotency';
 import {
+  ANNOTATED_SNAPSHOT_VERSION,
   createRequestSnapshot,
   type QueuedRequest,
   REQUEST_SNAPSHOT_VERSION,
@@ -42,9 +45,8 @@ import type {
   SubmitGenerationParams,
 } from './types';
 import { readQueuedRequest } from './dispatch-request';
-import { submissionInputs } from './input-references';
 import { closestAspectRatio, mainDimensions } from './inputs';
-import { validate } from './validator';
+import { submissionAnnotations, validate } from './validator';
 
 export type SubmitResult = {
   generationId: string;
@@ -97,12 +99,14 @@ function buildNormalizedRequest(
 
 function buildDurableJobs(
   params: SubmitGenerationParams,
-  processedPrompt: string,
+  annotations: AnnotationSet | undefined,
   generationId: string,
   now: string,
   inputs: GenerationInput[],
   main: Awaited<ReturnType<typeof mainDimensions>>,
 ) {
+  const mainPrompt = prompt.process(params.prompt);
+  const roleNote = inputs.length && params.roleNote !== false ? prompt.buildRoleNote(inputs) : undefined;
   return params.targets.map((target) => {
     const provider = getById(target.provider);
     const capabilities = provider?.capabilities.get(target.model);
@@ -112,6 +116,15 @@ function buildDurableJobs(
     if (!provider || !capabilities) {
       throw new ValidationError('Provider configuration changed during admission');
     }
+    const regionControlKind = annotations ? capabilities.imageInput?.regionControl : undefined;
+    if (annotations && !regionControlKind) throw new ValidationError('Region control changed during admission');
+    const processedPrompt = prompt.composeSentPrompt({
+      main: mainPrompt, roleNote,
+      annotationNote: annotations && regionControlKind ? composeAnnotationNote(annotations, regionControlKind) : undefined,
+    });
+    const version = regionControlKind ? ANNOTATED_SNAPSHOT_VERSION : REQUEST_SNAPSHOT_VERSION;
+    const request = buildNormalizedRequest(params, processedPrompt, capabilities, inputs, main);
+    if (regionControlKind) request.regionControlKind = regionControlKind;
     return {
       id: randomUUID(),
       generationId,
@@ -119,11 +132,9 @@ function buildDurableJobs(
       model: target.model,
       status: 'pending' as const,
       phase: 'queued' as const,
-      requestSnapshot: createRequestSnapshot(
-        buildNormalizedRequest(params, processedPrompt, capabilities, inputs, main),
-      ),
+      requestSnapshot: createRequestSnapshot(request, version),
       sentPrompt: inputs.length ? processedPrompt : undefined,
-      requestSnapshotVersion: REQUEST_SNAPSHOT_VERSION,
+      requestSnapshotVersion: version,
       attemptCount: 0,
       nextPollAt: now,
       createdAt: now,
@@ -141,8 +152,12 @@ export async function submitGeneration(
   params: SubmitGenerationParams,
   ctx: OrchestratorContext,
 ): Promise<SubmitResult> {
-  const { clientRequestId, requestHash } = prepareGenerationIdempotency(params);
+  const clientRequestId = normalizeClientRequestId(params?.clientRequestId);
   const existing = getGenerationByClientRequestId(clientRequestId, ctx.db);
+  // Compare replays using the original payload. For new intents, reject oversized
+  // annotations before canonicalization copies their point arrays.
+  const annotations = existing ? undefined : submissionAnnotations(params.annotations);
+  const requestHash = hashGenerationPayload(params);
   if (existing) {
     if (existing.requestHash !== requestHash) {
       throw new IdempotencyKeyReusedError(
@@ -156,17 +171,11 @@ export async function submitGeneration(
     };
   }
 
-  const inputs = submissionInputs(params);
-  const main = inputs[0]?.role === 'main' && typeof params.sessionId === 'string'
-    ? await mainDimensions(inputs, params.sessionId, ctx.db) : undefined;
-  validate(params, { db: ctx.db, inputs });
+  const inputs = validate(params, ctx, annotations);
+  const main = await mainDimensions(inputs, params.sessionId, ctx.db);
   const now = new Date().toISOString();
   const generationId = randomUUID();
-  const processedPrompt = prompt.composeSentPrompt({
-    main: prompt.process(params.prompt),
-    roleNote: inputs.length && params.roleNote !== false ? prompt.buildRoleNote(inputs) : undefined,
-  });
-  const jobs = buildDurableJobs(params, processedPrompt, generationId, now, inputs, main);
+  const jobs = buildDurableJobs(params, annotations, generationId, now, inputs, main);
   const firstTarget = params.targets[0]!;
   const mediaKind = getById(firstTarget.provider)?.capabilities.get(firstTarget.model)?.mediaKind ?? 'image';
   const admission = admitGenerationWithJobs(
@@ -175,6 +184,7 @@ export async function submitGeneration(
       sessionId: params.sessionId,
       prompt: params.prompt,
       inputs,
+      annotations,
       status: 'pending',
       mediaKind,
       clientRequestId,
