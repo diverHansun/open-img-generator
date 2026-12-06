@@ -6,6 +6,12 @@ export class AppError extends Error {
 }
 
 export class ValidationError extends AppError {}
+export class FieldValidationError extends ValidationError {
+  constructor(message: string, public readonly details: {
+    inputNumber?: number; annotationNumber?: number; field?: string; reason?: string;
+  }) { super(message); }
+}
+export class UnsupportedMediaTypeError extends AppError {}
 export class PayloadTooLargeError extends AppError {}
 export class NotFoundError extends AppError {}
 export type ImageUnavailableReason =

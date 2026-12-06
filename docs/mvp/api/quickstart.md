@@ -68,6 +68,18 @@ SESSION=$(curl -s -X POST http://127.0.0.1:3000/api/projects/$PROJECT/sessions \
 
 ---
 
+### 上传一张图
+
+准备一张本地 PNG、JPEG 或 WebP。沿用上一步的项目 ID，上传后用响应中的 URL 读取原文件。
+
+```bash
+UPLOAD=$(curl -fsS -b cookies.txt "http://127.0.0.1:3000/api/uploads?projectId=$PROJECT" \
+  -H 'Content-Type: application/octet-stream' --data-binary @photo.jpg)
+curl -fsS -b cookies.txt "http://127.0.0.1:3000$(jq -r .url <<< "$UPLOAD")" -o downloaded.jpg
+```
+
+对于已有的远程生成结果，可向 `/api/images/:id/pin` 发送空 POST 将其保存到本地，收藏状态保持原值。
+
 ## 3. Sync 路径（ZenMux 示例；SiliconFlow / 智谱 / Doubao / Qwen / Wan 同为同步提交）
 
 Qwen 新增的文生图模型可将 target 替换为 `{ "provider": "qwen", "model": "qwen-image-3.0" }`、`qwen-image-3.0-pro` 或 `qwen-image-2.0-pro-2026-06-22`；标准 Wan 2.7 使用 `{ "provider": "qwen", "model": "wan2.7-image" }`。本批示例仍只传文本 prompt。

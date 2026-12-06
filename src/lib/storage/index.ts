@@ -4,6 +4,8 @@ import { Readable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import {
   NotFoundError,
+  PayloadTooLargeError,
+  UnsupportedMediaTypeError,
   StorageError,
   type StorageDiagnostic,
 } from '../errors';
@@ -298,6 +300,9 @@ function parseRetryAfterMs(response: Response): number | undefined {
   }
 }
 
+class BodyTooLargeError extends StorageError {}
+class InvalidBodyError extends StorageError {}
+
 async function writeResponseToTemporary(
   response: Response,
   temporaryPath: string,
@@ -306,10 +311,10 @@ async function writeResponseToTemporary(
   const declaredLength = declaredBodyLength(response);
   if (declaredLength !== null && declaredLength > maxBytes) {
     await cancelResponseBody(response);
-    throw new StorageError('Image exceeds the maximum allowed size');
+    throw new BodyTooLargeError('Image exceeds the maximum allowed size');
   }
   const body = response.body;
-  if (!body) throw new StorageError('Image response has no body');
+  if (!body) throw new InvalidBodyError('Image response has no body');
 
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let file: number | null = null;
@@ -324,7 +329,7 @@ async function writeResponseToTemporary(
       try {
         read = await reader.read();
       } catch (err) {
-        throw new StorageError('Remote image response could not be read', {
+        throw new InvalidBodyError('Remote image response could not be read', {
           cause: err,
           retryable: true,
         });
@@ -333,17 +338,17 @@ async function writeResponseToTemporary(
       if (done) break;
       sizeBytes += value.byteLength;
       if (sizeBytes > maxBytes) {
-        throw new StorageError('Image exceeds the maximum allowed size');
+        throw new BodyTooLargeError('Image exceeds the maximum allowed size');
       }
       try {
-        fs.writeSync(file, value);
+        fs.writeFileSync(file, value);
       } catch (err) {
         throw new StorageError('Failed to write remote image data', { cause: err });
       }
       prefix = appendPrefix(prefix, value);
     }
     if (declaredLength !== null && sizeBytes !== declaredLength) {
-      throw new StorageError('Image response ended before its advertised length', {
+      throw new InvalidBodyError('Image response ended before its advertised length', {
         retryable: true,
       });
     }
@@ -363,7 +368,7 @@ async function writeResponseToTemporary(
     if (file !== null) fs.closeSync(file);
     reader?.releaseLock();
   }
-  if (sizeBytes === 0) throw new StorageError('Image response is empty');
+  if (sizeBytes === 0) throw new InvalidBodyError('Image response is empty');
   return { sizeBytes, prefix };
 }
 
@@ -382,6 +387,7 @@ function moveTemporaryImage(
   const storagePath = generateStoragePath(contentType);
   const absolutePath = resolveStoragePath(storagePath);
   fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
+  const sizeBytes = fs.statSync(sourcePath).size;
   try {
     fs.renameSync(sourcePath, absolutePath);
   } catch (err) {
@@ -390,7 +396,7 @@ function moveTemporaryImage(
   return {
     storagePath,
     contentType,
-    sizeBytes: fs.statSync(absolutePath).size,
+    sizeBytes,
   };
 }
 
@@ -670,6 +676,65 @@ export async function storeBrowserImageStream(
       cause: err,
       diagnostic: { category: 'local_write_failed' },
     });
+  }
+}
+
+// Some decoders recover all pixels even when the container's end marker was lost.
+function assertUploadComplete(file: string, contentType: string, size: number, prefix: BytePrefix) {
+  if (contentType === 'image/webp') {
+    if (Buffer.from(prefix).readUInt32LE(4) + 8 !== size) throw new UnsupportedMediaTypeError('Incomplete WebP');
+    return;
+  }
+  const end = contentType === 'image/png'
+    ? Buffer.from('0000000049454e44ae426082', 'hex')
+    : Buffer.from([0xff, 0xd9]);
+  const tail = Buffer.alloc(end.length);
+  const fd = fs.openSync(file, 'r');
+  try {
+    if (size < end.length || fs.readSync(fd, tail, 0, tail.length, size - tail.length) !== tail.length || !end.equals(tail)) {
+      throw new UnsupportedMediaTypeError('Incomplete image');
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export async function storeUploadedImage(request: Request) {
+  if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/octet-stream') {
+    throw new UnsupportedMediaTypeError('Upload requires application/octet-stream');
+  }
+  const source = temporaryPath();
+  try {
+    const headers = new Headers();
+    const length = request.headers.get('content-length');
+    if (length !== null) headers.set('content-length', length);
+    const written = await writeResponseToTemporary(new Response(request.body, { headers }), source);
+    const contentType = imageContentTypeFromMagic(written.prefix);
+    if (!contentType) throw new UnsupportedMediaTypeError('Unsupported image format');
+    assertUploadComplete(source, contentType, written.sizeBytes, written.prefix);
+
+    const { default: sharp } = await import('sharp');
+    sharp.cache(false);
+    const image = sharp(source, { animated: true, failOn: 'warning' });
+    let width: number;
+    let height: number;
+    try {
+      const meta = await image.metadata();
+      const frameHeight = meta.pageHeight ?? meta.height;
+      const sideways = (meta.orientation ?? 1) >= 5;
+      width = sideways ? frameHeight : meta.width;
+      height = sideways ? meta.width : frameHeight;
+      await image.stats(); // Decode all pixels, with sharp's default limitInputPixels.
+    } catch {
+      throw new UnsupportedMediaTypeError('Invalid image data');
+    }
+    return { ...moveTemporaryImage(source, contentType), width, height };
+  } catch (err) {
+    if (err instanceof BodyTooLargeError) throw new PayloadTooLargeError('Upload exceeds 25 MiB');
+    if (err instanceof InvalidBodyError) throw new UnsupportedMediaTypeError('Invalid image body');
+    throw err;
+  } finally {
+    removeTemporaryFile(source);
   }
 }
 

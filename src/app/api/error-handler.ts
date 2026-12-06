@@ -4,6 +4,8 @@ import {
   IdempotencyKeyReusedError,
   PayloadTooLargeError,
   ValidationError,
+  FieldValidationError,
+  UnsupportedMediaTypeError,
   NotFoundError,
   RateLimitError,
   AuthenticationError,
@@ -147,6 +149,27 @@ function classifyApiError(err: unknown): StructuredApiError {
       safeMessage: 'Provider configuration is unavailable',
       retryable: false,
       status: 503,
+    };
+  }
+  if (err instanceof UnsupportedMediaTypeError) {
+    return {
+      code: 'UNSUPPORTED_MEDIA_TYPE', message: err.message, safeMessage: 'Unsupported image format',
+      retryable: false, status: 415,
+    };
+  }
+  if (err instanceof FieldValidationError) {
+    const details: SafeErrorDetails = {};
+    for (const key of ['inputNumber', 'annotationNumber'] as const) {
+      const value = err.details[key];
+      if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) details[key] = value;
+    }
+    for (const key of ['field', 'reason'] as const) {
+      const value = err.details[key];
+      if (typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(value)) details[key] = value;
+    }
+    return {
+      code: 'VALIDATION_ERROR', message: err.message, safeMessage: 'Request validation failed',
+      retryable: false, status: 400, details,
     };
   }
   if (err instanceof ValidationError) {

@@ -5,8 +5,11 @@ import {
   listGenerationJobResultSnapshots,
   listKnownRemoteExpiryCandidates,
   listRetentionCandidates,
-  listStoragePaths,
-  listVideoStoragePaths,
+  listReferencedStoragePaths,
+  listUnusedUploads,
+  deleteUnusedUpload,
+  listExpiredUploads,
+  expireUpload,
   markImageExpiredIfUnfavorited,
   markRemoteImageExpired,
   type DbClient,
@@ -109,16 +112,42 @@ export function cleanupStoredImages(options: CleanupOptions = {}): CleanupResult
     logSafeEvent({ event: 'storage.cleanup_skipped', runId, reason: 'locked' });
     return result;
   }
-  const referenced = new Set([
-    ...listStoragePaths(client),
-    ...listVideoStoragePaths(client),
-  ].map(toPortableStoragePath));
-  logSafeEvent({
-    event: 'storage.cleanup_started',
-    runId,
-    referencedFiles: referenced.size,
-  });
   try {
+    const referenced = new Set(listReferencedStoragePaths(client).map(toPortableStoragePath));
+    logSafeEvent({ event: 'storage.cleanup_started', runId, referencedFiles: referenced.size });
+    const unusedCutoff = new Date(now - 86_400_000).toISOString();
+    const retentionCutoff = new Date(now - retentionDays * 86_400_000).toISOString();
+    function removeExpiredFile(id: string, storagePath: string | null) {
+      result.expiredImages += 1;
+      if (!storagePath || options.dryRun) return;
+      try {
+        removeStoredFile(storagePath);
+        result.deletedFiles += 1;
+        logSafeEvent({
+          event: 'storage.file_removed', runId, mediaKind: 'image', entityId: id,
+          reason: 'retention', pathHash: storagePathHash(storagePath),
+        });
+      } catch {
+        if (!fs.existsSync(path.resolve(root, storagePath))) {
+          result.deletedFiles += 1;
+        } else {
+          result.failures += 1;
+          logSafeEvent({ event: 'storage.file_remove_failed', runId, entityId: id, code: 'REMOVE_FAILED' });
+        }
+      }
+    }
+    for (const upload of listUnusedUploads(unusedCutoff, client)) {
+      if (options.dryRun || deleteUnusedUpload(upload.id, client)) {
+        removeExpiredFile(upload.id, upload.storagePath);
+      }
+    }
+    if (retentionDays > 0) {
+      for (const upload of listExpiredUploads(retentionCutoff, client)) {
+        if (options.dryRun || expireUpload(upload.id, retentionCutoff, new Date(now).toISOString(), client)) {
+          removeExpiredFile(upload.id, upload.storagePath);
+        }
+      }
+    }
     for (const image of listKnownRemoteExpiryCandidates(new Date(now).toISOString(), client)) {
       if (options.dryRun) {
         result.expiredImages += 1;
@@ -129,10 +158,7 @@ export function cleanupStoredImages(options: CleanupOptions = {}): CleanupResult
       }
     }
     if (retentionDays > 0) {
-      for (const image of listRetentionCandidates(
-        new Date(now - retentionDays * 86_400_000).toISOString(),
-        client,
-      )) {
+      for (const image of listRetentionCandidates(retentionCutoff, client)) {
         if (options.dryRun) {
           result.expiredImages += 1;
           continue;
@@ -142,33 +168,7 @@ export function cleanupStoredImages(options: CleanupOptions = {}): CleanupResult
           new Date(now).toISOString(),
           client,
         );
-        if (!removed) continue;
-        result.expiredImages += 1;
-        if (!removed.storagePath) continue;
-        try {
-          removeStoredFile(removed.storagePath);
-          result.deletedFiles += 1;
-          logSafeEvent({
-            event: 'storage.file_removed',
-            runId,
-            mediaKind: 'image',
-            entityId: image.id,
-            reason: 'retention',
-            pathHash: storagePathHash(removed.storagePath),
-          });
-        } catch {
-          if (!fs.existsSync(path.resolve(root, removed.storagePath))) {
-            result.deletedFiles += 1;
-          } else {
-            result.failures += 1;
-            logSafeEvent({
-              event: 'storage.file_remove_failed',
-              runId,
-              entityId: image.id,
-              code: 'REMOVE_FAILED',
-            });
-          }
-        }
+        if (removed) removeExpiredFile(image.id, removed.storagePath);
       }
     }
 

@@ -26,6 +26,10 @@ describe('db migration smoke', () => {
       const names = tables.map((t: { name: string }) => t.name);
       expect(names).toContain('sessions');
       expect(names).toContain('projects');
+      expect(names).toEqual(expect.arrayContaining(['uploads', 'generation_inputs']));
+      expect(sqlite.pragma('table_info(generation_jobs)')).toContainEqual(expect.objectContaining({ name: 'sent_prompt' }));
+      expect(sqlite.pragma('index_info(generation_inputs_image_role_idx)').map((column: { name: string }) => column.name))
+        .toEqual(['image_id', 'role']);
       expect(names).toContain('generations');
       expect(names).toContain('generation_jobs');
       expect(names).toContain('images');

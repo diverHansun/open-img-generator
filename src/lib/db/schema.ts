@@ -96,6 +96,7 @@ export const generationJobs = sqliteTable(
     cancelRequestedAt: text('cancel_requested_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
+    sentPrompt: text('sent_prompt'),
   },
   (table) => ({
     generationIndex: index('generation_jobs_generation_idx').on(
@@ -148,6 +149,43 @@ export const images = sqliteTable(
     ),
   }),
 );
+
+export const uploads = sqliteTable('uploads', {
+  id: text('id').primaryKey().notNull(),
+  projectId: text('project_id').notNull().references(() => projects.id),
+  storagePath: text('storage_path'),
+  contentType: text('content_type').notNull(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  createdAt: text('created_at').notNull(),
+  removedAt: text('removed_at'),
+  removalReason: text('removal_reason', { enum: ['retention_expired', 'storage_missing'] }),
+}, (t) => ({
+  project: index('uploads_project_idx').on(t.projectId),
+  createdAt: index('uploads_created_at_idx').on(t.createdAt),
+  reason: check('uploads_reason_check', sql`${t.removalReason} IS NULL OR ${t.removalReason} IN ('retention_expired', 'storage_missing')`),
+  availability: check('uploads_availability_check', sql`
+    (${t.storagePath} IS NOT NULL AND ${t.removedAt} IS NULL AND ${t.removalReason} IS NULL) OR
+    (${t.storagePath} IS NULL AND ${t.removedAt} IS NOT NULL AND ${t.removalReason} IS NOT NULL)`),
+}));
+
+export const generationInputs = sqliteTable('generation_inputs', {
+  generationId: text('generation_id').notNull().references(() => generations.id, { onDelete: 'cascade' }),
+  number: integer('number').notNull(),
+  role: text('role', { enum: ['main', 'reference'] }).notNull(),
+  source: text('source', { enum: ['generated', 'uploaded'] }).notNull(),
+  imageId: text('image_id').references(() => images.id, { onDelete: 'set null' }),
+  uploadId: text('upload_id').references(() => uploads.id, { onDelete: 'set null' }),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.generationId, t.number] }),
+  imageRole: index('generation_inputs_image_role_idx').on(t.imageId, t.role),
+  upload: index('generation_inputs_upload_idx').on(t.uploadId),
+  role: check('generation_inputs_role_check', sql`${t.role} IN ('main', 'reference')`),
+  source: check('generation_inputs_source_check', sql`
+    (${t.source} = 'generated' AND ${t.uploadId} IS NULL) OR
+    (${t.source} = 'uploaded' AND ${t.imageId} IS NULL)`),
+}));
 
 export const videos = sqliteTable(
   'videos',

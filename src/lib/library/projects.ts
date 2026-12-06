@@ -4,9 +4,11 @@ import {
   db,
   projects,
   sessions,
+  uploads,
   type DbClient,
   type Project,
 } from '../db';
+import { removeStoredFile } from '../storage';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
 
 function requireTitle(title: unknown): string {
@@ -58,8 +60,9 @@ export function updateProject(
 }
 
 export function deleteProject(id: string, client: DbClient = db): void {
+  let removedPaths;
   try {
-    client.transaction((tx) => {
+    removedPaths = client.transaction((tx) => {
       getProject(id, tx);
       const childCount = tx
         .select({ count: sql<number>`count(*)` })
@@ -69,12 +72,19 @@ export function deleteProject(id: string, client: DbClient = db): void {
       if (childCount > 0) {
         throw new ConflictError('Project must be empty before deletion');
       }
+      const removed = tx.delete(uploads).where(eq(uploads.projectId, id)).returning({ path: uploads.storagePath }).all();
       tx.delete(projects).where(eq(projects.id, id)).run();
-    });
+      return removed;
+    }, { behavior: 'immediate' });
   } catch (err) {
     if (err instanceof Error && /foreign key|constraint/i.test(err.message)) {
       throw new ConflictError('Project must be empty before deletion');
     }
     throw err;
+  }
+  for (const { path } of removedPaths) {
+    if (path) {
+      try { removeStoredFile(path); } catch { /* Orphan cleanup retries after commit. */ }
+    }
   }
 }

@@ -22,6 +22,12 @@
 
 ---
 
+### 上传与远程图固定
+
+`POST /api/uploads?projectId=…` 接受 `application/octet-stream` 的 PNG、JPEG、WebP。Next middleware 的缓冲上限为 30 MiB，路由对原始字节执行 25 MiB 硬上限。成功返回 201 和上传 ID、读取 URL、摆正宽高、MIME、大小。缺项目参数返回 400，项目不存在返回 404，超限返回 413，空流、格式错误或图片不完整返回 415。`GET /api/uploads/:id` 返回原字节；未知 ID 返回 404，过期或丢失返回 410。两个接口使用既有 API 鉴权。
+
+`POST /api/images/:id/pin` 支持空请求或 JSON 触发服务端下载。下载失败时客户端可按既有 storage 诊断类别从浏览器补传 octet-stream。固定成功返回 204，已经本地化返回 200，图片 ID 和收藏状态保留。
+
 ## 2. 客户端 poll 契约（含扇出）
 
 **所有** target（包含 sync Provider）均不会在 POST 后同步等待完成。POST 只在同一 transaction 内完成 durable admission，返回 `202 Accepted`；Provider submit、poll、图片转存和远端 cancel 由 phase/lease lifecycle 推进。详情 `GET /api/generations/:id` 是 worker 被明确关闭时的恢复触发器，但仍严格遵守已持久化的 due time 与 lease；History/Session/Generation 列表全部只读。后台 worker 默认启动，只有 `JOB_WORKER_ENABLED=false` 才关闭。

@@ -37,6 +37,12 @@ job-engine
 
 当服务端下载临时 CDN 失败、浏览器仍可取得该图片时，`POST /api/images/:id/pin` 把浏览器回传的 `application/octet-stream` 交给 `storeBrowserImageStream`。该路径不信任客户端的路径和 MIME，仍以流式 25 MiB 上限、PNG/JPEG/WebP magic bytes 与临时文件原子移动验证；成功后 library CAS 提升 Image，失败不改变 favorite。
 
+### 项目上传与清理
+
+`storeUploadedImage(request)` 将 octet-stream 写入 `.tmp`，核对声明长度、流式计数和图像结束标记，再使用 sharp 完整解码。校验通过后原子移动原文件，library 在插入 uploads 的事务中再次检查项目；事务失败会删除已移动文件。
+
+孤儿扫描与目录归属检查共用 images、videos、uploads 的路径集合。未使用且超过 24 小时的上传通过带无引用条件的 DELETE 移除。已使用的上传在保留期大于零、所有关联生成均过期且无 pending/running 引用时软删除。两条路径都在数据库写入成功后删除文件。
+
 ### 2.2 读取（API 层图片访问）
 
 ```

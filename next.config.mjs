@@ -15,6 +15,7 @@ const nextConfig = {
   ...(distDir ? { distDir } : {}),
   serverExternalPackages: ['better-sqlite3', 'sharp'],
   experimental: {
+    middlewareClientMaxBodySize: '30mb',
     serverActions: {
       bodySizeLimit: "20mb",
     },

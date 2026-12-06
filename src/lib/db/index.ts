@@ -5,3 +5,5 @@ export * from './queries/sessions';
 export * from './queries/generations';
 export * from './queries/images';
 export * from './queries/videos';
+export * from './queries/uploads';
+export * from './queries/generation-inputs';

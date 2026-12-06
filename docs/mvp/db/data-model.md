@@ -159,6 +159,12 @@
 
 ---
 
+### 2.7 上传图与输入关联（schema v7）
+
+`uploads` 以 UUID 标识项目内的原始上传。行保存 `project_id`、`content_type`、`size_bytes`、摆正后的非空 `width` 和 `height`、`created_at`。可读取的行持有 `storage_path`；软删除会清空路径并填写 `removed_at` 与 `removal_reason`（`retention_expired` 或 `storage_missing`）。项目和创建时间各有索引。
+
+`generation_inputs` 的主键是 `(generation_id, number)`。`role` 取 `main` 或 `reference`，`source` 取 `generated` 或 `uploaded`，对应的来源列是 `image_id` 或 `upload_id`。删除来源会将外键置空，保留历史编号与角色；删除生成会级联删除关联行。索引覆盖 `(image_id, role)` 与 `upload_id`。v6 → v7 还为 `generation_jobs` 新增可空文本列 `sent_prompt`，旧任务初值为 NULL。
+
 ## 3. 输入/输出字段：定义方 vs 持久化方
 
 「模型的输入和输出」在不同层由不同模块负责，不要与 db 表字段混为一谈。D1 的关键变化是：为了在进程重启后安全恢复已接纳的任务，db 会短期保存**每个 target 已校验且 capability 裁剪后的请求快照**；这不是把原始 POST body 或 Provider wire payload 入库。

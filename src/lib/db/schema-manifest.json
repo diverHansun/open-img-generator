@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "tables": {
     "projects": ["id", "title", "created_at", "updated_at"],
     "sessions": ["id", "project_id", "title", "created_at", "updated_at"],
@@ -32,7 +32,8 @@
       "next_poll_at",
       "cancel_requested_at",
       "created_at",
-      "updated_at"
+      "updated_at",
+      "sent_prompt"
     ],
     "images": [
       "id",
@@ -55,10 +56,16 @@
       "width", "height", "duration_seconds", "size_bytes", "created_at",
       "removed_at", "removal_reason"
     ],
+    "uploads": ["id", "project_id", "storage_path", "content_type", "width", "height", "size_bytes", "created_at", "removed_at", "removal_reason"],
+    "generation_inputs": ["generation_id", "number", "role", "source", "image_id", "upload_id"],
     "favorites": ["id", "image_id", "created_at"],
     "model_preferences": ["provider", "model", "enabled", "updated_at"]
   },
   "indexes": [
+    {"name": "uploads_project_idx", "table": "uploads", "columns": ["project_id"], "unique": false, "partial": false},
+    {"name": "uploads_created_at_idx", "table": "uploads", "columns": ["created_at"], "unique": false, "partial": false},
+    {"name": "generation_inputs_image_role_idx", "table": "generation_inputs", "columns": ["image_id", "role"], "unique": false, "partial": false},
+    {"name": "generation_inputs_upload_idx", "table": "generation_inputs", "columns": ["upload_id"], "unique": false, "partial": false},
     {
       "name": "projects_updated_at_idx",
       "table": "projects",
