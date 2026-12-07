@@ -15,6 +15,7 @@ import {
   SchemaNotReadyError,
   DatabaseUnavailableError,
   ImageUnavailableError,
+  InvalidStoredAnnotationsError,
   GenerationNotDeletableError,
   OutcomeUnknownDeleteConfirmationRequiredError,
   StorageError,
@@ -259,6 +260,15 @@ function classifyApiError(err: unknown): StructuredApiError {
       retryable: false,
       status: 401,
       headers: { 'WWW-Authenticate': 'Bearer' },
+    };
+  }
+  if (err instanceof InvalidStoredAnnotationsError) {
+    return {
+      code: 'INTERNAL_ERROR',
+      message: 'Internal server error',
+      safeMessage: 'Internal server error',
+      retryable: false,
+      status: 500,
     };
   }
   return {

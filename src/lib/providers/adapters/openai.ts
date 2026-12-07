@@ -83,7 +83,7 @@ export class OpenAiProvider implements ImageProvider {
         error: mapSyncProviderError(this.id, err, {
           readEnvelope: (body) => {
             const envelope = readOpenAiErrorEnvelope(body);
-            return { message: envelope.message, providerCode: envelope.code };
+            return { message: envelope.message, providerCode: envelope.code ?? envelope.type };
           },
           requestIdHeaders: ['x-request-id'],
         }),

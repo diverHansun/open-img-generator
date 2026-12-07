@@ -9,9 +9,7 @@ import type {
 import {
   getJson,
   postJson,
-  ProviderHttpError,
   createProviderError,
-  createProviderErrorFromHttpError,
 } from '../http-client';
 import { qwenModelSpecs, type QwenImageProfile } from '../capabilities/qwen';
 import {
@@ -30,6 +28,7 @@ import {
   classifyProviderDiagnostic,
   readProviderRequestIdFromResponse,
 } from '../error-diagnostics';
+import { mapSyncProviderError } from '../protocols/sync-errors';
 
 const DEFAULT_BASE_URL = 'https://dashscope.aliyuncs.com/api/v1';
 
@@ -311,33 +310,18 @@ export class QwenProvider implements ImageProvider {
   }
 
   private mapError(err: unknown): ReturnType<typeof createProviderError> {
-    if (err instanceof ProviderHttpError) {
-      const body = err.body as Record<string, unknown> | null;
-      const message =
-        body && typeof body.message === 'string'
-          ? body.message
-          : body && typeof body.error === 'string'
-            ? body.error
-            : err.message;
-      return createProviderErrorFromHttpError(err, message, {
-        diagnostic: classifyProviderDiagnostic('qwen', {
-          httpStatus: err.status,
-          providerCode: qwenErrorCode(err.body),
-          providerRequestId: readProviderRequestIdFromResponse(err.body, [
-            err.getHeader('x-request-id'),
-          ]),
-          transportTimeout: err.status === 0 && err.retryable,
-        }),
-      });
-    }
-    if (err instanceof Error && err.name === 'TimeoutError') {
-      return createProviderError(0, err.message, true, {
-        disposition: 'unknown',
-        diagnostic: classifyProviderDiagnostic('qwen', { transportTimeout: true }),
-      });
-    }
-    return createProviderError(0, err instanceof Error ? err.message : String(err), false, {
-      diagnostic: classifyProviderDiagnostic('qwen'),
+    return mapSyncProviderError(this.id, err, {
+      readEnvelope: (body) => {
+        const record = body as Record<string, unknown> | null;
+        const message =
+          typeof record?.message === 'string'
+            ? record.message
+            : typeof record?.error === 'string'
+              ? record.error
+              : undefined;
+        return { message, providerCode: qwenErrorCode(body) };
+      },
+      requestIdHeaders: ['x-request-id'],
     });
   }
 }

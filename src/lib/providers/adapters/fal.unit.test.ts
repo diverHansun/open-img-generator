@@ -467,6 +467,21 @@ describe('FalProvider', () => {
     }
   });
 
+  it.each([
+    [401, 'AUTH_FAILED', false],
+    [402, 'QUOTA_EXCEEDED', false],
+    [422, 'INVALID_REQUEST', true],
+  ])('honors the Fal retryability header only outside terminal billing and auth failures (HTTP %s)', async (status, code, retryable) => {
+    mockFetch({
+      ok: false,
+      status,
+      headers: new Headers({ 'x-fal-retryable': 'true' }),
+      json: async () => ({}),
+    });
+    const result = await provider.submit(makeNormalizedRequest(), 'fal-ai/flux/schnell');
+    expect(result).toMatchObject({ kind: 'failed', error: { code, retryable } });
+  });
+
   it('maps documented Fal error types and preserves only a safe request id', async () => {
     mockFetch({
       ok: false,

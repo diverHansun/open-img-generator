@@ -83,13 +83,22 @@ it.each(['{broken-private-comment', '{"version":1,"items":[{"kind":"unknown-priv
   async annotationsJson => {
     const id = await completedEdit(true);
     db.update(generationAnnotations).set({ annotationsJson }).run();
-    const detail = await getDetail(request('generations/' + id), params(id));
-    const archive = await getExport(request('projects/' + project + '/export'), params(project));
-    const archiveBody = await archive.text();
-    for (const [response, text] of [[detail, await detail.text()], [archive, archiveBody]] as const) {
+    const detailRequest = request('generations/' + id);
+    detailRequest.headers.set('x-request-id', 'corrupt-annotation-detail');
+    const exportRequest = request('projects/' + project + '/export');
+    exportRequest.headers.set('x-request-id', 'corrupt-annotation-export');
+    const detail = await getDetail(detailRequest, params(id));
+    const archive = await getExport(exportRequest, params(project));
+    for (const [response, requestId] of [
+      [detail, 'corrupt-annotation-detail'],
+      [archive, 'corrupt-annotation-export'],
+    ] as const) {
       expect(response.status).toBe(500);
-      const body = JSON.parse(text);
-      expect(body.error).toMatchObject({ code: 'INTERNAL_ERROR', message: 'Internal server error' });
+      expect(response.headers.get('x-request-id')).toBe(requestId);
+      const body = await response.json();
+      expect(body.error).toMatchObject({
+        code: 'INTERNAL_ERROR', message: 'Internal server error', retryable: false, requestId,
+      });
       expect(body.error).not.toHaveProperty('details');
       expect(JSON.stringify(body)).not.toContain('private');
     }

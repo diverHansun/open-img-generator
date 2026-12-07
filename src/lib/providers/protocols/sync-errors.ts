@@ -22,9 +22,9 @@ export type SyncErrorMappingOptions = {
 };
 
 /**
- * Maps a failed synchronous image request into the shared ProviderError
- * shape. Adapters only describe their envelope; timeout and transport
- * handling stays identical across providers.
+ * Maps errors from synchronous submits and asynchronous submit, poll and
+ * cancel requests. Adapters describe their envelope while sharing timeout
+ * and transport handling.
  */
 export function mapSyncProviderError(
   providerId: ProviderId,
@@ -42,7 +42,7 @@ export function mapSyncProviderError(
           err.body,
           options.requestIdHeaders.map((name) => err.getHeader(name)),
         ),
-        transportTimeout: err.status === 0 && err.retryable,
+        transportTimeout: err.timedOut,
       }),
     });
   }

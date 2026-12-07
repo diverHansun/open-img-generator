@@ -152,6 +152,22 @@ describe('OpenAiProvider', () => {
     });
   });
 
+  it.each([
+    { code: 'insufficient_quota', type: 'other_error' },
+    { type: 'insufficient_quota' },
+  ])('classifies HTTP 429 with %o as non-retryable billing exhaustion', async (error) => {
+    mockJson(429, { error });
+    const result = await provider.submit(makeNormalizedRequest(), 'gpt-image-2.6-sunburst');
+    expect(result).toMatchObject({
+      kind: 'failed',
+      error: {
+        code: 'QUOTA_EXCEEDED',
+        retryable: false,
+        diagnostic: { category: 'billing_or_access', providerCode: 'insufficient_quota' },
+      },
+    });
+  });
+
   it('classifies documented error codes and keeps the request id', async () => {
     mockJson(
       400,

@@ -26,6 +26,7 @@ type ProviderHttpErrorOptions = {
   disposition?: ProviderRequestDisposition;
   retryable?: boolean;
   retryAfterMs?: number;
+  timedOut?: boolean;
 };
 
 export type ProviderErrorMetadata = Pick<
@@ -50,11 +51,13 @@ export class ProviderHttpError extends Error {
     this.disposition = options.disposition ?? dispositionForStatus(status);
     this.retryable = options.retryable ?? isRetryableHttpStatus(status);
     this.retryAfterMs = options.retryAfterMs;
+    this.timedOut = options.timedOut ?? false;
   }
 
   public readonly disposition: ProviderRequestDisposition;
   public readonly retryable: boolean;
   public readonly retryAfterMs: number | undefined;
+  public readonly timedOut: boolean;
 
   /**
    * Adapters may read a documented provider request-id header while handling
@@ -146,7 +149,7 @@ function signalForRequest(
       'Provider request was cancelled before it started',
       0,
       null,
-      { disposition: 'not_started', retryable: true },
+      { disposition: 'not_started', retryable: true, timedOut: true },
     );
   }
 
@@ -161,7 +164,7 @@ function signalForRequest(
       'Provider request deadline elapsed before it started',
       0,
       null,
-      { disposition: 'not_started', retryable: true },
+      { disposition: 'not_started', retryable: true, timedOut: true },
     );
   }
 
@@ -208,6 +211,9 @@ export function mapHttpStatusToErrorCode(status: number): ProviderErrorCode {
       return 'QUOTA_EXCEEDED';
     case 404:
       return 'INVALID_REQUEST';
+    case 408:
+      return 'TIMEOUT';
+    case 413:
     case 422:
       return 'INVALID_REQUEST';
     case 429:
@@ -224,9 +230,8 @@ export function createProviderError(
   metadata: ProviderErrorMetadata = {},
 ): ProviderError {
   return {
-    // Adapters pass status=0 for both transport failures and AbortSignal
-    // timeouts. The retryable bit distinguishes the latter without adding a
-    // provider-specific error type to this shared HTTP helper.
+    // Adapters reporting a timeout directly use status 0 and retryable: true.
+    // HTTP errors carry a separate timeout flag handled by the mapper below.
     code: status === 0 && retryable ? 'TIMEOUT' : mapHttpStatusToErrorCode(status),
     message,
     retryable,
@@ -245,13 +250,23 @@ export function createProviderErrorFromHttpError(
   mapping: ProviderHttpErrorMapping = {},
 ): ProviderError {
   const { retryable, ...metadata } = mapping;
-  return createProviderError(error.status, message, retryable ?? error.retryable, {
+  const providerError = createProviderError(error.status, message, retryable ?? error.retryable, {
     disposition: error.disposition,
     ...(error.retryAfterMs === undefined
       ? {}
       : { retryAfterMs: error.retryAfterMs }),
     ...metadata,
   });
+  switch (metadata.diagnostic?.category) {
+    case 'billing_or_access':
+      return { ...providerError, code: 'QUOTA_EXCEEDED', retryable: false };
+    case 'authentication':
+      return { ...providerError, code: 'AUTH_FAILED', retryable: false };
+    default:
+      return error.status === 0 && !error.timedOut
+        ? { ...providerError, code: 'PROVIDER_ERROR' }
+        : providerError;
+  }
 }
 
 function responseRetryAfter(response: Response): number | undefined {
@@ -389,7 +404,7 @@ async function requestJson(request: JsonRequest): Promise<unknown> {
         signal: requestSignal.signal,
         redirect: 'manual',
       });
-    } catch {
+    } catch (err) {
       // Once fetch has been entered, native fetch cannot prove that no request
       // bytes reached the provider. Keep submit conservative and let poll/cancel
       // use their independent retry budgets.
@@ -397,7 +412,14 @@ async function requestJson(request: JsonRequest): Promise<unknown> {
         'Provider request did not complete',
         0,
         null,
-        { disposition: 'unknown', retryable: true },
+        {
+          disposition: 'unknown',
+          retryable: true,
+          timedOut:
+            requestSignal.signal.aborted ||
+            (err as { name?: unknown })?.name === 'TimeoutError' ||
+            (err as { name?: unknown })?.name === 'AbortError',
+        },
       );
     }
 

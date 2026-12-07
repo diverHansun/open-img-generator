@@ -139,15 +139,16 @@ describe('SiliconFlowProvider', () => {
     }
   });
 
-  it('treats ambiguous transport failures as retryable TIMEOUT outcomes', async () => {
+  it('keeps transport failures retryable and ambiguous without reporting a timeout', async () => {
     global.fetch = vi.fn().mockRejectedValue(new Error('socket closed'));
 
     const result = await provider.submit(makeNormalizedRequest(), 'Tongyi-MAI/Z-Image');
     expect(result.kind).toBe('failed');
     if (result.kind === 'failed') {
-      expect(result.error.code).toBe('TIMEOUT');
+      expect(result.error.code).toBe('PROVIDER_ERROR');
       expect(result.error.retryable).toBe(true);
       expect(result.error.disposition).toBe('unknown');
+      expect(result.error.diagnostic?.category).toBe('provider_unavailable');
     }
   });
 

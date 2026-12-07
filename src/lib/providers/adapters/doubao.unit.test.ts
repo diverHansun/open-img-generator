@@ -167,6 +167,43 @@ describe('DoubaoProvider', () => {
     });
   });
 
+  it.each(['SensitiveContentDetected', { code: 'SensitiveContentDetected' }])(
+    'classifies Seedance task error %o as a content-policy failure',
+    async (error) => {
+      mockFetch({ status: 'failed', error });
+
+      const result = await provider.poll(makeJobHandle({
+        providerId: 'doubao',
+        model: 'doubao-seedance-2-0-fast-260128',
+        externalId: 'seedance-task-1',
+      }));
+
+      expect(result).toMatchObject({
+        status: 'failed',
+        error: { diagnostic: { category: 'content_policy', providerCode: 'SensitiveContentDetected' } },
+      });
+    },
+  );
+
+  it.each([
+    ['Error', 'connection reset', 'PROVIDER_ERROR', 'provider_unavailable'],
+    ['TimeoutError', 'request timed out', 'TIMEOUT', 'request_timeout'],
+    ['AbortError', 'request aborted', 'TIMEOUT', 'request_timeout'],
+  ])('distinguishes a fetch %s from other polling failures', async (name, message, code, category) => {
+    global.fetch = vi.fn().mockRejectedValue(Object.assign(new Error(message), { name }));
+
+    const result = await provider.poll(makeJobHandle({
+      providerId: 'doubao',
+      model: 'doubao-seedance-2-0-fast-260128',
+      externalId: 'seedance-task-1',
+    }));
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      error: { code, retryable: true, disposition: 'unknown', diagnostic: { category } },
+    });
+  });
+
   it('polls a succeeded Seedance task into a bounded MP4 reference', async () => {
     mockFetch({
       id: 'seedance-task-1',

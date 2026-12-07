@@ -10,11 +10,9 @@ import type {
 } from '../types';
 import {
   createProviderError,
-  createProviderErrorFromHttpError,
   postJsonWithInlineImageResponse,
   postJson,
   getJson,
-  ProviderHttpError,
 } from '../http-client';
 import {
   doubaoModelSpecs,
@@ -30,6 +28,7 @@ import {
   classifyProviderDiagnostic,
   readProviderRequestIdFromResponse,
 } from '../error-diagnostics';
+import { mapSyncProviderError } from '../protocols/sync-errors';
 import {
   providerEndpointUrl,
   trustedProviderBaseUrl,
@@ -275,12 +274,15 @@ export class DoubaoProvider implements ImageProvider {
       if (status === 'running') return { status: 'running' };
       if (status === 'cancelled') return { status: 'cancelled' };
       if (status === 'failed') {
+        const error = data.error;
         return {
           status: 'failed',
           error: createProviderError(422, 'Seedance task failed', false, {
             diagnostic: classifyProviderDiagnostic('doubao', {
               httpStatus: 422,
-              providerCode: data.error,
+              providerCode: error && typeof error === 'object'
+                ? (error as Record<string, unknown>).code
+                : error,
               providerRequestId: readProviderRequestIdFromResponse(data),
               upstreamRejected: true,
             }),
@@ -308,39 +310,22 @@ export class DoubaoProvider implements ImageProvider {
   }
 
   private mapError(err: unknown): ReturnType<typeof createProviderError> {
-    if (err instanceof ProviderHttpError) {
-      const body = err.body as Record<string, unknown> | null;
-      const nestedError =
-        body && body.error && typeof body.error === 'object'
-          ? (body.error as Record<string, unknown>)
-          : null;
-      const message =
-        nestedError && typeof nestedError.message === 'string'
-          ? nestedError.message
-          : body && typeof body.message === 'string'
-            ? body.message
-            : typeof err.body === 'string'
-              ? err.body
-            : err.message;
-      return createProviderErrorFromHttpError(err, message, {
-        diagnostic: classifyProviderDiagnostic('doubao', {
-          httpStatus: err.status,
-          providerCode: nestedError?.code,
-          providerRequestId: readProviderRequestIdFromResponse(err.body, [
-            err.getHeader('x-request-id'),
-          ]),
-          transportTimeout: err.status === 0 && err.retryable,
-        }),
-      });
-    }
-    if (err instanceof Error && err.name === 'TimeoutError') {
-      return createProviderError(0, err.message, true, {
-        disposition: 'unknown',
-        diagnostic: classifyProviderDiagnostic('doubao', { transportTimeout: true }),
-      });
-    }
-    return createProviderError(0, err instanceof Error ? err.message : String(err), false, {
-      diagnostic: classifyProviderDiagnostic('doubao'),
+    return mapSyncProviderError(this.id, err, {
+      readEnvelope: (body) => {
+        const record = body as Record<string, unknown> | null;
+        const error =
+          record && record.error && typeof record.error === 'object'
+            ? (record.error as Record<string, unknown>)
+            : null;
+        const message =
+          error && typeof error.message === 'string'
+            ? error.message
+            : typeof record?.message === 'string'
+              ? record.message
+              : undefined;
+        return { message, providerCode: error?.code };
+      },
+      requestIdHeaders: ['x-request-id'],
     });
   }
 }

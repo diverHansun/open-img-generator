@@ -245,6 +245,8 @@ function classifyProviderCode(
 
 function classifyHttpStatus(status: number | undefined): ProviderDiagnosticCategory {
   switch (status) {
+    case 0:
+      return 'provider_unavailable';
     case 401:
       return 'authentication';
     case 402:
@@ -252,6 +254,8 @@ function classifyHttpStatus(status: number | undefined): ProviderDiagnosticCateg
       return 'billing_or_access';
     case 404:
       return 'model_or_endpoint';
+    case 408:
+      return 'request_timeout';
     case 400:
     case 413:
     case 422:
@@ -284,10 +288,12 @@ export function classifyProviderDiagnostic(
     ? 'no_result'
     : input.transportTimeout
       ? 'request_timeout'
-      : classification?.category ??
-        (input.upstreamRejected
-          ? 'upstream_rejected'
-          : classifyHttpStatus(input.httpStatus));
+      : input.httpStatus === 402
+        ? 'billing_or_access'
+        : classification?.category ??
+          (input.upstreamRejected
+            ? 'upstream_rejected'
+            : classifyHttpStatus(input.httpStatus));
   const providerRequestId = asSafeProviderRequestId(input.providerRequestId);
   return {
     providerId,
@@ -349,7 +355,7 @@ export function toSafeProviderDiagnostic(value: unknown): ProviderDiagnostic | u
     ? classifyProviderCode(providerId as ProviderId, rawProviderCode)
     : undefined;
   const providerCode =
-    verifiedCode?.category === category ? verifiedCode.providerCode : undefined;
+    verifiedCode !== undefined ? verifiedCode.providerCode : undefined;
   const providerRequestId = asSafeProviderRequestId(record.providerRequestId);
   return {
     providerId: providerId as ProviderId,

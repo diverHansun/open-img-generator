@@ -13,6 +13,11 @@ export class FieldValidationError extends ValidationError {
 }
 export class UnsupportedMediaTypeError extends AppError {}
 export class PayloadTooLargeError extends AppError {}
+export class InvalidStoredAnnotationsError extends AppError {
+  constructor(readonly annotationNumber?: number) {
+    super('Invalid stored annotations');
+  }
+}
 export class NotFoundError extends AppError {}
 export type ImageUnavailableReason =
   | 'retention_expired'

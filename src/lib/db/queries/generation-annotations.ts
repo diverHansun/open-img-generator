@@ -1,20 +1,16 @@
 import { inArray } from 'drizzle-orm';
 import type { AnnotationSet } from '../../image-edit/contract';
 import { assertAnnotationFormatVersion, assertAnnotationJsonSize, validateAnnotations } from '../../image-edit/validate';
-import { AppError, FieldValidationError } from '../../errors';
+import { FieldValidationError, InvalidStoredAnnotationsError } from '../../errors';
 import { db, type DbClient } from '../client';
 import { generationAnnotations } from '../schema';
+
+export { InvalidStoredAnnotationsError } from '../../errors';
 
 export function insertGenerationAnnotations(generationId: string, set: AnnotationSet, createdAt: string, tx: DbClient) {
   tx.insert(generationAnnotations).values({
     generationId, formatVersion: set.version, annotationsJson: JSON.stringify(set), createdAt,
   }).run();
-}
-
-export class InvalidStoredAnnotationsError extends AppError {
-  constructor(readonly annotationNumber?: number) {
-    super('Invalid stored annotations');
-  }
 }
 
 function decodeStoredAnnotations(row: typeof generationAnnotations.$inferSelect): AnnotationSet {

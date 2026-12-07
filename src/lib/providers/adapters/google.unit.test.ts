@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { makeNormalizedRequest } from '../../../../tests/factories';
+import { serializeSafeJobError, toSafeJobError } from '../../job-engine/job-error';
 import { GoogleProvider } from './google';
 
 describe('GoogleProvider', () => {
@@ -146,7 +147,9 @@ describe('GoogleProvider', () => {
     expect(result).toMatchObject({
       kind: 'failed',
       error: {
+        code: 'AUTH_FAILED',
         message: 'API key not valid.',
+        retryable: false,
         diagnostic: {
           providerId: 'google',
           category: 'authentication',
@@ -156,12 +159,44 @@ describe('GoogleProvider', () => {
     });
   });
 
-  it('maps quota exhaustion to rate limiting', async () => {
+  it('keeps HTTP 429 quota exhaustion retryable', async () => {
     mockJson(429, { error: { code: 429, message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } });
     const result = await provider.submit(makeNormalizedRequest(), 'gemini-3.1-flash-image');
     expect(result).toMatchObject({
       kind: 'failed',
-      error: { code: 'RATE_LIMITED', diagnostic: { category: 'rate_limited' } },
+      error: { code: 'RATE_LIMITED', retryable: true, diagnostic: { category: 'rate_limited' } },
+    });
+  });
+
+  it('maps HTTP 402 quota exhaustion to a terminal billing error and retains the upstream code', async () => {
+    mockJson(402, { error: { code: 402, message: 'Payment required', status: 'RESOURCE_EXHAUSTED' } });
+    const result = await provider.submit(makeNormalizedRequest(), 'gemini-3.1-flash-image');
+    expect(result.kind).toBe('failed');
+    if (result.kind !== 'failed') return;
+
+    const { code, retryable, diagnostic } = result.error;
+    const expected = {
+      code: 'QUOTA_EXCEEDED',
+      retryable: false,
+      diagnostic: {
+        providerId: 'google',
+        category: 'billing_or_access',
+        providerCode: 'RESOURCE_EXHAUSTED',
+      },
+    };
+    expect(result.error).toMatchObject(expected);
+    expect(toSafeJobError(serializeSafeJobError(code, retryable, 'PROVIDER_ERROR', diagnostic))).toMatchObject(expected);
+  });
+
+  it.each([
+    [408, 'TIMEOUT', 'request_timeout'],
+    [413, 'INVALID_REQUEST', 'input_invalid'],
+  ])('maps HTTP %s without changing its disposition', async (status, code, category) => {
+    mockJson(status, {});
+    const result = await provider.submit(makeNormalizedRequest(), 'gemini-3.1-flash-image');
+    expect(result).toMatchObject({
+      kind: 'failed',
+      error: { code, retryable: false, disposition: 'rejected', diagnostic: { category } },
     });
   });
 });

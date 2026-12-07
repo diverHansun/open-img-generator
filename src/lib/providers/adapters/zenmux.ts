@@ -5,9 +5,7 @@ import type {
 } from '../types';
 import {
   createProviderError,
-  createProviderErrorFromHttpError,
   postJsonWithInlineImageResponse,
-  ProviderHttpError,
 } from '../http-client';
 import {
   zenmuxModelSpecs,
@@ -19,10 +17,8 @@ import {
 } from '../model-spec';
 import { resolveCredential } from '../../user-config';
 import { resolveSyncImageGenerationTimeoutMs } from '../timeout-policy';
-import {
-  classifyProviderDiagnostic,
-  readProviderRequestIdFromResponse,
-} from '../error-diagnostics';
+import { classifyProviderDiagnostic } from '../error-diagnostics';
+import { mapSyncProviderError } from '../protocols/sync-errors';
 import {
   buildGeminiImageRequestBody,
   parseGeminiImages,
@@ -140,36 +136,19 @@ export class ZenmuxProvider implements ImageProvider {
   }
 
   private mapError(err: unknown): ReturnType<typeof createProviderError> {
-    if (err instanceof ProviderHttpError) {
-      const body = err.body as Record<string, unknown> | null;
-      const providerError =
-        body && body.error && typeof body.error === 'object'
-          ? (body.error as Record<string, unknown>)
-          : null;
-      const message =
-        providerError
-          ? String(providerError.message ?? err.message)
-          : err.message;
-      return createProviderErrorFromHttpError(err, message, {
-        diagnostic: classifyProviderDiagnostic('zenmux', {
-          httpStatus: err.status,
-          providerCode: providerError?.type,
-          providerRequestId: readProviderRequestIdFromResponse(err.body, [
-            err.getHeader('x-zenmux-requestid'),
-            err.getHeader('x-request-id'),
-          ]),
-          transportTimeout: err.status === 0 && err.retryable,
-        }),
-      });
-    }
-    if (err instanceof Error && err.name === 'TimeoutError') {
-      return createProviderError(0, err.message, true, {
-        disposition: 'unknown',
-        diagnostic: classifyProviderDiagnostic('zenmux', { transportTimeout: true }),
-      });
-    }
-    return createProviderError(0, err instanceof Error ? err.message : String(err), false, {
-      diagnostic: classifyProviderDiagnostic('zenmux'),
+    return mapSyncProviderError(this.id, err, {
+      readEnvelope: (body) => {
+        const record = body as Record<string, unknown> | null;
+        const error =
+          record && record.error && typeof record.error === 'object'
+            ? (record.error as Record<string, unknown>)
+            : null;
+        return {
+          message: error?.message == null ? undefined : String(error.message),
+          providerCode: error?.type,
+        };
+      },
+      requestIdHeaders: ['x-zenmux-requestid', 'x-request-id'],
     });
   }
 }

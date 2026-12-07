@@ -54,6 +54,36 @@ async function admit(annotated = true) {
 }
 const adapter = () => getById('openai')!;
 
+it.each([
+  { code: 'insufficient_quota', type: 'other_error' },
+  { type: 'insufficient_quota' },
+])('fails OpenAI HTTP 429 with %o without entering waitingForProvider', async (error) => {
+  const job = await admit(false);
+  const upstream = vi.fn(() => HttpResponse.json({ error }, {
+    status: 429,
+    headers: { 'Retry-After': '30' },
+  }));
+  server.use(http.post('https://api.openai.com/v1/images/edits', upstream));
+
+  expect(await advance(job, db)).toBe('failed');
+  expect(upstream).toHaveBeenCalledOnce();
+  expect(getGenerationJob(job.id, db)).toMatchObject({
+    phase: 'terminal',
+    status: 'failed',
+    nextPollAt: null,
+  });
+  const view = await (await getView(job.generationId)).json();
+  expect(view.status).toBe('failed');
+  expect(view.jobs[0]).toMatchObject({
+    error: {
+      code: 'QUOTA_EXCEEDED',
+      retryable: false,
+      diagnostic: { category: 'billing_or_access', providerCode: 'insufficient_quota' },
+    },
+  });
+  expect(view.jobs[0]).not.toHaveProperty('waitingForProvider');
+});
+
 it('DIS-1..3/PRV-1..2 compiles independently for each upright, resized main image and sends both protocols', async () => {
   const source = await sharp({ create: { width: 4096, height: 2048, channels: 3, background: 'teal' } })
     .withMetadata({ orientation: 6 }).jpeg().toBuffer();
