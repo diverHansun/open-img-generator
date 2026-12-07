@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import yazl from 'yazl';
 
 import {
@@ -144,10 +144,9 @@ function buildSnapshot(
     : client
       .select()
       .from(generations)
-      .where(inArray(generations.sessionId, sessionIds))
+      .where(and(inArray(generations.sessionId, sessionIds), eq(generations.status, 'completed')))
       .orderBy(asc(generations.createdAt), asc(generations.id))
-      .all()
-      .filter((generation) => generation.status === 'completed');
+      .all();
   const generationIds = generationRows.map((generation) => generation.id);
   const jobRows = generationIds.length === 0
     ? []

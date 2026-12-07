@@ -49,6 +49,7 @@ type StoredInput = Omit<GenerationInputView, 'removed' | 'url'> & {
 };
 
 export function listStoredGenerationInputs(generationIds: string[], client: DbClient) {
+  if (!generationIds.length) return [];
   return client.all<StoredInput>(sql`
     SELECT r.generation_id AS generationId, r.number, r.role, r.source, coalesce(i.id,u.id) AS id,
       coalesce(s.project_id,u.project_id) AS projectId, coalesce(i.storage_path,u.storage_path) AS storagePath, coalesce(i.content_type,u.content_type) AS contentType,

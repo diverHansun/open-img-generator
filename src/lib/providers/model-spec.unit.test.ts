@@ -4,6 +4,7 @@ import { getModelSpec } from './model-spec-index';
 import { PROVIDER_IDS, type ImageInputLimits } from './types';
 import { makeProviderCapabilities } from '../../../tests/factories';
 import {
+  DATA_URL_INPUT_LIMITS,
   defineProviderModelSpecs,
   modelCapabilities,
   modelCapabilityMap,
@@ -92,13 +93,18 @@ it('resolves all models from all nine catalog providers with no private limits i
   }
 });
 
+it('caps the total encoded data-URL input at 40 MiB', () => {
+  expect(DATA_URL_INPUT_LIMITS.maxTotalBytes).toBe(40 * 1024 ** 2);
+});
+
 it.each([
   ['4-0-250828', 14], ['4-5-251128', 14], ['5-0-lite-260128', 14],
   ['5-0-260128', 10], ['5-0-flash-260915', 10],
 ] as const)('applies the Ark constraints for seedream-%s', (id, maxImages) => {
   const spec = getModelSpec('doubao', 'doubao-seedream-' + id)!;
   expect(spec.imageInputLimits).toMatchObject({
-    maxBytes: 10 * 1024 ** 2, minEdge: 15, maxPixels: 36_000_000, maxAspectRatio: 16, encoding: 'data-url',
+    maxBytes: 10 * 1024 ** 2, maxTotalBytes: 40 * 1024 ** 2,
+    minEdge: 15, maxPixels: 36_000_000, maxAspectRatio: 16, encoding: 'data-url',
   });
   expect(spec.capabilities.imageInput).toEqual({ maxImages });
   expect(maxImages + spec.capabilities.maxCount).toBeLessThanOrEqual(15);
@@ -114,5 +120,7 @@ it.each([{ maxImages: 0 }, { maxImages: 1.5 }, { maxImages: 1, maxCount: -2 }])(
 
 it('declares the FLUX short edge and pixel limits for input adaptation', () => {
   const limits = getModelSpec('openrouter', 'black-forest-labs/flux-3-image')?.imageInputLimits;
-  expect(limits).toMatchObject({ encoding: 'data-url', minEdge: 256, maxPixels: 16_777_216 });
+  expect(limits).toMatchObject({
+    encoding: 'data-url', minEdge: 256, maxPixels: 16_777_216, maxTotalBytes: 40 * 1024 ** 2,
+  });
 });

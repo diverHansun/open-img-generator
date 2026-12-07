@@ -119,6 +119,7 @@ export function cleanupStoredImages(options: CleanupOptions = {}): CleanupResult
     logSafeEvent({ event: 'storage.cleanup_started', runId, referencedFiles: referenced.size });
     const unusedCutoff = new Date(now - 86_400_000).toISOString();
     const retentionCutoff = new Date(now - retentionDays * 86_400_000).toISOString();
+    const nowIso = new Date(now).toISOString();
     function removeExpiredFile(id: string, storagePath: string | null) {
       if (!storagePath || options.dryRun) return;
       try {
@@ -145,18 +146,18 @@ export function cleanupStoredImages(options: CleanupOptions = {}): CleanupResult
     }
     if (retentionDays > 0) {
       for (const upload of listExpiredUploads(retentionCutoff, client)) {
-        if (options.dryRun || expireUpload(upload.id, retentionCutoff, new Date(now).toISOString(), client)) {
+        if (options.dryRun || expireUpload(upload.id, retentionCutoff, nowIso, client)) {
           result.expiredUploads += 1;
           removeExpiredFile(upload.id, upload.storagePath);
         }
       }
     }
-    for (const image of listKnownRemoteExpiryCandidates(new Date(now).toISOString(), client)) {
+    for (const image of listKnownRemoteExpiryCandidates(nowIso, client)) {
       if (options.dryRun) {
         result.expiredImages += 1;
         continue;
       }
-      if (markRemoteImageExpired(image.id, new Date(now).toISOString(), client)) {
+      if (markRemoteImageExpired(image.id, nowIso, client)) {
         result.expiredImages += 1;
       }
     }
@@ -168,7 +169,7 @@ export function cleanupStoredImages(options: CleanupOptions = {}): CleanupResult
         }
         const removed = markImageExpiredIfUnfavorited(
           image.id,
-          new Date(now).toISOString(),
+          nowIso,
           client,
         );
         if (removed) {

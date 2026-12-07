@@ -1,9 +1,9 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createTestDb } from '../../../../tests/helpers/db';
 import { inspectDatabaseCompatibility } from '../compatibility';
 import { FieldValidationError } from '../../errors';
 import { deleteUnusedUpload, expireUpload, listUnusedUploads } from './uploads';
-import { insertGenerationInput } from './generation-inputs';
+import { insertGenerationInput, listStoredGenerationInputs } from './generation-inputs';
 
 function setup() {
   const test = createTestDb();
@@ -19,6 +19,15 @@ function setup() {
   `);
   return test;
 }
+
+it('does not query stored inputs when there are no generation IDs', () => {
+  const { db, sqlite } = createTestDb();
+  try {
+    const query = vi.spyOn(db, 'all');
+    expect(listStoredGenerationInputs([], db)).toEqual([]);
+    expect(query).not.toHaveBeenCalled();
+  } finally { sqlite.close(); }
+});
 
 it('enforces input role, source, numbering and upload invariants while allowing deletion tombstones', () => {
   const { db, sqlite } = setup();

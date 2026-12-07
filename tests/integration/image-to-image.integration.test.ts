@@ -172,6 +172,34 @@ it.each(['row', 'file', 'damaged', 'capability'])('avoids submitting when the %s
   expect(submit).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['available', false],
+  ['missing', true],
+] as const)('fails immediately when the provider key is removed and input files are %s', async (_case, removeFile) => {
+  vi.stubEnv('MEDIA_INPUT_MAX_CONCURRENCY', '1');
+  const main = await upload(1, 'main');
+  const reference = await upload(2);
+  const { generationId } = await submitGeneration(payload([main, reference]), { db });
+  const submit = vi.spyOn(adapter(), 'submit');
+  const prepare = vi.spyOn(media, 'prepareInputImages');
+  if (removeFile) {
+    await fs.unlink(path.join(runtime.storage.tempDir, storedUpload(reference.id).storagePath!));
+  }
+  vi.stubEnv('ARK_API_KEY', undefined);
+  expect(getById('doubao')).toBeUndefined();
+
+  expect(await advance(job(generationId), db)).toBe('failed');
+  expect(job(generationId)).toMatchObject({ phase: 'terminal', status: 'failed' });
+  expect((await view(generationId)).jobs[0].error).toMatchObject({
+    code: 'PROVIDER_NOT_FOUND', retryable: false,
+  });
+  expect(prepare).not.toHaveBeenCalled();
+  expect(submit).not.toHaveBeenCalled();
+  const released = tryAcquire();
+  expect(released).not.toBeNull();
+  released?.();
+});
+
 it('skips a full semaphore before claiming, holds a slot during submit and releases on rejection', async () => {
   const ref = await upload(1);
   const { generationId } = await submitGeneration(payload([ref]), { db });

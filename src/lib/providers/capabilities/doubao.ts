@@ -58,6 +58,7 @@ function seedreamSpec(
       encoding: 'data-url',
       formats: ['png', 'jpeg', 'webp'],
       maxBytes: 10 * 1024 * 1024,
+      maxTotalBytes: 40 * 1024 * 1024,
       minEdge: 15,
       maxPixels: 36_000_000,
       maxAspectRatio: 16,

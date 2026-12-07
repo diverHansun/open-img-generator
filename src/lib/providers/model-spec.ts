@@ -7,11 +7,12 @@ import type {
   SubmitResult,
 } from './types';
 
-// Application transport budget for data URLs when the endpoint publishes no smaller byte limit.
+// Application memory and transport budgets for encoded data URLs, not upstream limits.
 export const DATA_URL_INPUT_LIMITS: ImageInputLimits = {
   encoding: 'data-url',
   formats: INPUT_IMAGE_FORMATS,
   maxBytes: 10 * 1024 * 1024,
+  maxTotalBytes: 40 * 1024 * 1024,
 };
 
 /**
