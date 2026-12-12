@@ -27,7 +27,10 @@ export type DraftImageStatus = 'uploading' | 'ready' | 'failed' | 'unavailable';
 export type DraftImage = {
   /** Local identity; stable across retries and version swaps. */
   key: string;
-  /** "图N": assigned in insertion order and never reused. */
+  /**
+   * "图N": the card's place in the prompt box, always 1..N. Removing a card
+   * renumbers the rest; a new card takes the next number at the end.
+   */
   number: number;
   source: GenerationInput['source'];
   /** Server id once uploaded (uploads) or from the start (generated images). */
@@ -47,7 +50,6 @@ export type DraftImage = {
 export type InputDraft = {
   prompt: string;
   images: DraftImage[];
-  nextNumber: number;
   mainKey: string | null;
   /** Annotations always belong to the current main image. */
   annotations: Annotation[];
@@ -60,7 +62,6 @@ export type InputDraft = {
 export const EMPTY_INPUT_DRAFT: InputDraft = {
   prompt: '',
   images: [],
-  nextNumber: 1,
   mainKey: null,
   annotations: [],
   imageModelKeys: null,
@@ -101,7 +102,7 @@ export type InputDraftAction =
   | { type: 'set-main'; key: string | null }
   | { type: 'replace-image'; key: string; image: InputImageRef }
   | { type: 'set-annotations'; annotations: Annotation[] }
-  | { type: 'mark-unavailable'; number: number }
+  | { type: 'mark-unavailable'; imageId: string }
   | { type: 'set-image-models'; keys: string[] }
   | { type: 'clear-flash'; nonce: number };
 
@@ -119,6 +120,13 @@ function patchImage(
   return changed ? { ...draft, images } : draft;
 }
 
+/** Numbers follow card order, so they always read 1..N with no gaps. */
+function renumbered(images: DraftImage[]): DraftImage[] {
+  return images.map((image, index) =>
+    image.number === index + 1 ? image : { ...image, number: index + 1 },
+  );
+}
+
 export function findGeneratedImage(draft: InputDraft, imageId: string): DraftImage | undefined {
   return draft.images.find((image) => image.source === 'generated' && image.id === imageId);
 }
@@ -130,12 +138,11 @@ export function inputDraftReducer(draft: InputDraft, action: InputDraftAction): 
     case 'add-upload':
       return {
         ...draft,
-        nextNumber: draft.nextNumber + 1,
         images: [
           ...draft.images,
           {
             key: action.key,
-            number: draft.nextNumber,
+            number: draft.images.length + 1,
             source: 'uploaded',
             id: null,
             status: 'uploading',
@@ -167,12 +174,11 @@ export function inputDraftReducer(draft: InputDraft, action: InputDraftAction): 
       }
       return {
         ...draft,
-        nextNumber: draft.nextNumber + 1,
         images: [
           ...draft.images,
           {
             key: action.key,
-            number: draft.nextNumber,
+            number: draft.images.length + 1,
             source: 'generated',
             id: action.image.id,
             status: 'ready',
@@ -190,7 +196,7 @@ export function inputDraftReducer(draft: InputDraft, action: InputDraftAction): 
       const removingMain = draft.mainKey === action.key;
       return {
         ...draft,
-        images: draft.images.filter((image) => image.key !== action.key),
+        images: renumbered(draft.images.filter((image) => image.key !== action.key)),
         mainKey: removingMain ? null : draft.mainKey,
         annotations: removingMain ? [] : draft.annotations,
         flash: draft.flash?.key === action.key ? null : draft.flash,
@@ -224,7 +230,8 @@ export function inputDraftReducer(draft: InputDraft, action: InputDraftAction): 
     case 'set-annotations':
       return draft.mainKey ? { ...draft, annotations: action.annotations } : draft;
     case 'mark-unavailable': {
-      const target = draft.images.find((image) => image.number === action.number);
+      // By stored id, not number: cards may have been renumbered since the request left.
+      const target = draft.images.find((image) => image.id === action.imageId);
       if (!target) return draft;
       return patchImage(draft, target.key, (image) => ({ ...image, status: 'unavailable' }));
     }
@@ -262,7 +269,10 @@ export function mainImage(draft: InputDraft): DraftImage | null {
   return draft.images.find((image) => image.key === draft.mainKey) ?? null;
 }
 
-/** Request inputs in card order; the server puts the main image first. */
+/**
+ * Request inputs in card order; the server puts the main image first. Submit
+ * waits until every card is ready, so the numbers sent are exactly 1..N.
+ */
 export function draftInputs(draft: InputDraft): GenerationInput[] {
   return draft.images.flatMap((image) =>
     image.status === 'ready' && image.id

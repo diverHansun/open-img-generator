@@ -4,6 +4,7 @@ import { POST as postProject } from '../../src/app/api/projects/route';
 import {
   DELETE as deleteProject,
   GET as getProject,
+  PATCH as patchProject,
 } from '../../src/app/api/projects/[id]/route';
 import { POST as postProjectSession } from '../../src/app/api/projects/[id]/sessions/route';
 import {
@@ -126,6 +127,59 @@ describe('library API contracts', () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({ id: 'project-1' });
+  });
+
+  it('renames a project through PATCH and returns the updated project', async () => {
+    vi.mocked(library.updateProject).mockReturnValue({
+      id: 'project-1',
+      title: 'Renamed',
+      createdAt: '2026-07-16T00:00:00.000Z',
+      updatedAt: '2026-07-16T01:00:00.000Z',
+    });
+
+    const response = await patchProject(
+      jsonRequest('/api/projects/project-1', { title: ' Renamed ' }, 'PATCH'),
+      { params: Promise.resolve({ id: 'project-1' }) },
+    );
+
+    expect(response.status).toBe(200);
+    expect(library.updateProject).toHaveBeenCalledWith(
+      'project-1',
+      { title: ' Renamed ' },
+      expect.anything(),
+    );
+    await expect(response.json()).resolves.toMatchObject({ id: 'project-1', title: 'Renamed' });
+  });
+
+  it('maps rename validation and missing projects to 400 and 404', async () => {
+    vi.mocked(library.updateProject).mockImplementationOnce(() => {
+      throw new ValidationError('Project title is required');
+    });
+    const invalid = await patchProject(
+      jsonRequest('/api/projects/project-1', { title: '  ' }, 'PATCH'),
+      { params: Promise.resolve({ id: 'project-1' }) },
+    );
+    expect(invalid.status).toBe(400);
+
+    vi.mocked(library.updateProject).mockImplementationOnce(() => {
+      throw new NotFoundError('Project not found: missing');
+    });
+    const missing = await patchProject(
+      jsonRequest('/api/projects/missing', { title: 'Any' }, 'PATCH'),
+      { params: Promise.resolve({ id: 'missing' }) },
+    );
+    expect(missing.status).toBe(404);
+
+    const malformed = await patchProject(
+      new Request('http://localhost:3000/api/projects/project-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: '[]',
+      }),
+      { params: Promise.resolve({ id: 'project-1' }) },
+    );
+    expect(malformed.status).toBe(400);
+    expect(library.updateProject).toHaveBeenCalledTimes(2);
   });
 
   it('returns 409 when deleting a non-empty project', async () => {
@@ -421,7 +475,7 @@ describe('GET /api/generations list contracts', () => {
 function jsonRequest(
   pathname: string,
   body: unknown,
-  method: 'POST' | 'PUT' = 'POST',
+  method: 'POST' | 'PUT' | 'PATCH' = 'POST',
 ) {
   return new Request(`http://localhost:3000${pathname}`, {
     method,

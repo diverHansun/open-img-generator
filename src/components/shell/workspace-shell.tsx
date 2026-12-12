@@ -43,6 +43,7 @@ import { InputDraftProvider, useInputDraft } from '@/components/input-draft/inpu
 import { GenerateModeSwitch } from './generate-mode-switch';
 import styles from './workspace-shell.module.css';
 import { WorkspaceNoticeProvider } from './workspace-notices';
+import { WorkspaceTitle } from './workspace-title';
 
 type NavItem = {
   segment: WorkspaceSection;
@@ -224,6 +225,21 @@ export function WorkspaceShell({
     };
   }, [loadProject]);
 
+  // One project state feeds the sidebar, breadcrumb, mobile header and every
+  // page through useWorkspace, so a rename shows everywhere at once.
+  const renameProject = React.useCallback(
+    async (nextTitle: string): Promise<boolean> => {
+      try {
+        const updated = await client.updateProject(projectId, nextTitle);
+        setProject((current) => (current?.id === updated.id ? updated : current));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [client, projectId],
+  );
+
   const title = project?.title ?? t('workspace.loading');
   const activeNav = navigation.find((item) => {
     const href = workspaceRoute(projectId, item.segment);
@@ -270,9 +286,11 @@ export function WorkspaceShell({
               </button>
             </div>
 
-            <div className={styles.workspaceTitle} title={title}>
-              {title}
-            </div>
+            <WorkspaceTitle
+              title={title}
+              editable={project !== null}
+              onRename={renameProject}
+            />
 
             <div className={styles.sideScroll}>
               <WorkspaceNavigation projectId={projectId} pathname={pathname} />

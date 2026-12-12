@@ -1,6 +1,6 @@
 import { markerNumbers, type Annotation } from '@/lib/image-edit/contract';
 import type { TranslationKey } from '@/lib/i18n';
-import { ApiClientError } from '@/lib/web-client';
+import { ApiClientError, type GenerationInput } from '@/lib/web-client';
 
 export type GenerateOperation = 'submit' | 'detail' | 'cancel' | 'bootstrap';
 export type GenerateErrorAction =
@@ -16,6 +16,11 @@ export type GenerateErrorPresentation = {
   messageValues?: Record<string, number>;
   /** "图N" the server could not use; its card gets marked. */
   inputNumber?: number;
+  /**
+   * The stored image that number meant when the request left. Cards renumber
+   * while a request is out, so the message follows this image, not the number.
+   */
+  inputImageId?: string;
   /** Mark number of the rejected annotation, so the editor can select it. */
   annotationNumber?: number;
   action: GenerateErrorAction;
@@ -207,5 +212,34 @@ export function mapGenerateError(
       error?.retryAfterMs === undefined
         ? undefined
         : Math.ceil(error.retryAfterMs / 1_000),
+  };
+}
+
+/** Pins an unavailable-input error to the image it was sent as, when it can. */
+export function pinInputImage(
+  presentation: GenerateErrorPresentation,
+  sentInputs: readonly GenerationInput[] | undefined,
+): GenerateErrorPresentation {
+  if (presentation.inputNumber === undefined) return presentation;
+  const inputImageId = sentInputs?.find((input) => input.number === presentation.inputNumber)?.id;
+  return inputImageId ? { ...presentation, inputImageId } : presentation;
+}
+
+/**
+ * Names the pinned image by its number in the prompt box now. Null once that
+ * image has left the draft: there is nothing left to point at.
+ */
+export function withLiveInputNumber(
+  presentation: GenerateErrorPresentation,
+  images: readonly { id: string | null; number: number }[],
+): GenerateErrorPresentation | null {
+  if (presentation.inputImageId === undefined) return presentation;
+  const image = images.find((item) => item.id === presentation.inputImageId);
+  if (!image) return null;
+  if (image.number === presentation.inputNumber) return presentation;
+  return {
+    ...presentation,
+    inputNumber: image.number,
+    messageValues: { ...presentation.messageValues, number: image.number },
   };
 }

@@ -5,7 +5,12 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Download, Shrink, X } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 
-import { mapGenerateError } from '@/components/generate/generate-error';
+import {
+  mapGenerateError,
+  pinInputImage,
+  withLiveInputNumber,
+  type GenerateErrorPresentation,
+} from '@/components/generate/generate-error';
 import {
   buildAvailableModelTargets,
   clampGenerateCount,
@@ -206,7 +211,8 @@ export function ImageEditor({
   const [panelHeight, setPanelHeight] = React.useState(160);
   const panelRef = React.useRef<HTMLDivElement>(null);
   const [focus, setFocus] = React.useState<CanvasFocus | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  // Text, or a rejected input that is named live by its current number.
+  const [error, setError] = React.useState<string | GenerateErrorPresentation | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const submittingRef = React.useRef(false);
   const subscriptions = React.useRef(new Map<string, () => void>());
@@ -260,7 +266,12 @@ export function ImageEditor({
   const references: PanelReference[] = entry.kind === 'draft'
     ? draftContext.draft.images
         .filter((image) => image.key !== entry.imageKey)
-        .map((image) => ({ key: image.key, number: image.number, url: image.previewUrl }))
+        .map((image) => ({
+          key: image.key,
+          number: image.number,
+          url: image.previewUrl,
+          unavailable: image.status === 'unavailable',
+        }))
     : [];
 
   React.useEffect(() => {
@@ -416,16 +427,17 @@ export function ImageEditor({
       }
     } catch (cause) {
       if (!mounted.current) return;
-      const presentation = mapGenerateError(cause, 'submit', annotations);
+      const mapped = mapGenerateError(cause, 'submit', annotations);
+      const presentation = entry.kind === 'draft' ? pinInputImage(mapped, checked.inputs) : mapped;
       const message = t(presentation.messageKey, presentation.messageValues);
       // A rejected numbered mark explains itself in its own bubble; a plain doodle has none.
       if (presentation.annotationNumber !== undefined) {
         setFocus({ index: presentation.annotationNumber - 1, error: message, nonce: Date.now() });
+      } else if (presentation.inputImageId) {
+        draftContext.markUnavailable(presentation.inputImageId);
+        setError(presentation);
       } else {
         setError(message);
-      }
-      if (presentation.inputNumber !== undefined && entry.kind === 'draft') {
-        draftContext.markUnavailable(presentation.inputNumber);
       }
     } finally {
       submittingRef.current = false;
@@ -501,7 +513,24 @@ export function ImageEditor({
     }),
     [narrow, panelHeight, showStrip],
   );
-  const title = entry.kind === 'draft' ? t('editor.titleNumbered', { number: entry.number }) : t('editor.title');
+  // The card's number follows the prompt box live: removing a reference here renumbers it.
+  const liveNumber = entry.kind === 'draft'
+    ? draftContext.draft.images.find((image) => image.key === entry.imageKey)?.number ?? entry.number
+    : null;
+  const title = liveNumber !== null ? t('editor.titleNumbered', { number: liveNumber }) : t('editor.title');
+  // A rejected input keeps naming the same image as cards renumber, and goes once that card does.
+  const liveInputError =
+    error !== null && typeof error !== 'string' ? withLiveInputNumber(error, draftContext.draft.images) : null;
+  const errorText =
+    typeof error === 'string'
+      ? error
+      : liveInputError
+        ? t(liveInputError.messageKey, liveInputError.messageValues)
+        : null;
+  const staleInputError = error !== null && typeof error !== 'string' && liveInputError === null;
+  React.useEffect(() => {
+    if (staleInputError) setError(null);
+  }, [staleInputError]);
 
   return (
     <>
@@ -609,7 +638,7 @@ export function ImageEditor({
                 qualities={controls.qualities}
                 quality={quality}
                 blockReason={blockReason}
-                error={error}
+                error={errorText}
                 submitting={submitting}
                 onToolChange={setTool}
                 onBrushColorChange={(color) => {

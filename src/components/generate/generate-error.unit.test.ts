@@ -3,9 +3,19 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from '@/lib/web-client';
 
 import {
+  EMPTY_INPUT_DRAFT,
+  draftInputs,
+  inputDraftReducer,
+  type InputDraft,
+  type InputDraftAction,
+} from '@/components/input-draft/draft-state';
+
+import {
   dispatchGenerateErrorAction,
   getGenerateErrorActionLabelKey,
   mapGenerateError,
+  pinInputImage,
+  withLiveInputNumber,
 } from './generate-error';
 
 describe('Generate error presentation', () => {
@@ -164,5 +174,72 @@ describe('Generate error presentation', () => {
     expect(retry).toHaveBeenCalledOnce();
     expect(dispatchGenerateErrorAction('none', { reload })).toBe(false);
     expect(dispatchGenerateErrorAction('wait', { reload })).toBe(false);
+  });
+});
+
+describe('unavailable input errors follow their image as cards renumber', () => {
+  function draftOf(...actions: InputDraftAction[]): InputDraft {
+    return actions.reduce(inputDraftReducer, EMPTY_INPUT_DRAFT);
+  }
+  function upload(key: string): InputDraftAction[] {
+    return [
+      { type: 'add-upload', key, previewUrl: `blob:${key}`, fileName: `${key}.png` },
+      { type: 'upload-succeeded', key, id: `u-${key}`, url: `/api/uploads/u-${key}`, width: 4, height: 4 },
+    ];
+  }
+  const remove = (key: string): InputDraftAction => ({ type: 'remove', key });
+  /** The server's real 400 for one input, mapped and pinned the way submit does it. */
+  function rejected(draft: InputDraft, inputNumber: number) {
+    const cause = new ApiClientError('Invalid generation input', 400, 'VALIDATION_ERROR', false, undefined, undefined, {
+      field: 'inputs', reason: 'unavailable', inputNumber,
+    });
+    return pinInputImage(mapGenerateError(cause, 'submit'), draftInputs(draft));
+  }
+  const message = (draft: InputDraft, error: ReturnType<typeof rejected>) =>
+    withLiveInputNumber(error, draft.images)?.messageValues;
+
+  it('generate page: pins the error to the image it was sent as', () => {
+    const sent = draftOf(...upload('a'), ...upload('b'), ...upload('c'));
+    const error = rejected(sent, 2);
+    expect(error).toMatchObject({ inputNumber: 2, inputImageId: 'u-b', messageValues: { number: 2 } });
+    // Nothing moved: the presentation is shown as it came.
+    expect(withLiveInputNumber(error, sent.images)).toBe(error);
+  });
+
+  it('generate page: an earlier card removed in flight moves the number in the message', () => {
+    const sent = draftOf(...upload('a'), ...upload('b'), ...upload('c'));
+    const error = rejected(sent, 2);
+    const now = inputDraftReducer(sent, remove('a'));
+    expect(withLiveInputNumber(error, now.images)).toMatchObject({
+      messageKey: 'generate.error.inputUnavailable',
+      inputNumber: 1,
+      messageValues: { number: 1 },
+    });
+  });
+
+  it('generate page: the error clears once its card is removed, in flight or afterwards', () => {
+    const sent = draftOf(...upload('a'), ...upload('b'), ...upload('c'));
+    const error = rejected(sent, 2);
+    expect(withLiveInputNumber(error, inputDraftReducer(sent, remove('b')).images)).toBeNull();
+    expect(withLiveInputNumber(error, draftOf(...upload('c')).images)).toBeNull();
+  });
+
+  it('workbench: with the main image last, removing a reference renames the error, not the main', () => {
+    const sent = draftOf(...upload('a'), ...upload('b'), ...upload('c'), { type: 'set-main', key: 'c' });
+    const error = rejected(sent, 2);
+    const now = inputDraftReducer(sent, remove('a'));
+    expect(now.images.map((image) => [image.key, image.number])).toEqual([['b', 1], ['c', 2]]);
+    expect(message(now, error)).toEqual({ number: 1 });
+    // Removing the rejected reference from the workbench leaves nothing to report.
+    expect(withLiveInputNumber(error, inputDraftReducer(now, remove('b')).images)).toBeNull();
+  });
+
+  it('leaves errors that name no image untouched', () => {
+    const cause = new ApiClientError('x', 503, 'RATE_LIMITED', true);
+    const error = pinInputImage(mapGenerateError(cause, 'submit'), []);
+    expect(error.inputImageId).toBeUndefined();
+    expect(withLiveInputNumber(error, [])).toBe(error);
+    // A number the request never carried pins nothing and keeps the server's wording.
+    expect(rejected(draftOf(...upload('a')), 4).inputImageId).toBeUndefined();
   });
 });

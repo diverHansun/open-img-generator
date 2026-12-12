@@ -26,7 +26,8 @@ import { focusLeavesBubble } from './comment-bubble';
 import type { EditorTool } from './editor-canvas';
 import styles from './image-editor.module.css';
 
-export type PanelReference = { key: string; number: number; url: string };
+/** `unavailable`: the server rejected this image; marked like its card in the prompt box. */
+export type PanelReference = { key: string; number: number; url: string; unavailable?: boolean };
 
 const QUALITY_LABELS: Record<string, TranslationKey> = {
   '': 'generate.qualityOption.auto',
@@ -312,10 +313,21 @@ export function EditorPanel(props: EditorPanelProps) {
         {props.references.length > 0 ? (
           <ul className={styles.references} aria-label={t('editor.references')}>
             {props.references.map((reference) => (
-              <li key={reference.key} className={styles.reference}>
+              <li
+                key={reference.key}
+                className={styles.reference}
+                data-status={reference.unavailable ? 'unavailable' : undefined}
+                title={reference.unavailable ? t('generate.input.unavailable', { number: reference.number }) : undefined}
+              >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={reference.url} alt="" />
                 <span className={styles.referenceNumber} aria-hidden="true">{reference.number}</span>
+                {reference.unavailable ? (
+                  <>
+                    <span className={styles.referenceFail} aria-hidden="true">!</span>
+                    <span className="sr-only">{t('generate.input.unavailable', { number: reference.number })}</span>
+                  </>
+                ) : null}
                 <button
                   type="button"
                   aria-label={t('editor.removeReference', { number: reference.number })}

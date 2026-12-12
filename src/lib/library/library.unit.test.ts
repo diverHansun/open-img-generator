@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDb, type TestDb } from '../../../tests/helpers/db';
-import { ConflictError, ImageUnavailableError, NotFoundError, StorageError } from '../errors';
+import {
+  ConflictError,
+  ImageUnavailableError,
+  NotFoundError,
+  StorageError,
+  ValidationError,
+} from '../errors';
 
 vi.mock('../storage', async (importOriginal) => ({
   ...await importOriginal<typeof import('../storage')>(),
@@ -22,6 +28,7 @@ import {
   listSessions,
   moveSession,
   pinRemoteImage,
+  updateProject,
   upsertModelPreference,
 } from './index';
 
@@ -37,6 +44,21 @@ describe('library domain', () => {
   afterEach(() => {
     testDb.sqlite.close();
     delete process.env.FAL_KEY;
+  });
+
+  it('renames a project with the same title rules as creation', () => {
+    const project = createProject({ title: 'Before' }, testDb.db);
+
+    const renamed = updateProject(project.id, { title: '  After  ' }, testDb.db);
+    expect(renamed).toMatchObject({ id: project.id, title: 'After' });
+    expect(renamed.updatedAt >= project.updatedAt).toBe(true);
+
+    for (const title of ['', '   ', 42, null, 'x'.repeat(161)]) {
+      expect(() => updateProject(project.id, { title }, testDb.db)).toThrow(ValidationError);
+      expect(() => createProject({ title }, testDb.db)).toThrow(ValidationError);
+    }
+    expect(updateProject(project.id, { title: 'y'.repeat(160) }, testDb.db).title).toHaveLength(160);
+    expect(() => updateProject('missing', { title: 'Any' }, testDb.db)).toThrow(NotFoundError);
   });
 
   it('requires every session to belong to an existing project', () => {
