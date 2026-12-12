@@ -1,0 +1,284 @@
+/* The prompt field holds the input cards above the text: one fill, no inner frames. */
+.field {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--pill);
+  transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.field:focus-within {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.8);
+  box-shadow: 0 0 0 2px rgba(28, 28, 33, 0.08);
+}
+
+.field[data-dropping] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+
+.field textarea {
+  display: block;
+  width: 100%;
+  min-height: 124px;
+  max-height: 240px;
+  padding: 10px 12px;
+  resize: vertical;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.55;
+  outline: none;
+}
+
+.field textarea::placeholder {
+  color: var(--muted);
+}
+
+.cards {
+  display: flex;
+  flex-wrap: wrap;
+  /* 5 × 56px + 4 × 6px = 304px fits the default 356px workbench (field 324px)
+     with room left for a thin scrollbar once a third row appears. */
+  gap: 6px;
+  max-height: 134px; /* two full rows; the text never gets pushed out */
+  margin: 0;
+  overflow-y: auto;
+  padding: 10px 6px 2px;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.card {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  flex: none;
+}
+
+.cardImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+
+.cardImage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 160ms var(--ease);
+}
+
+.card[data-status='uploading'] .cardImage img,
+.card[data-status='failed'] .cardImage img,
+.card[data-status='unavailable'] .cardImage img {
+  opacity: 0.42;
+}
+
+/* Marks sit directly on the thumbnail: white type with a soft shadow, no chips. */
+.cardNumber,
+.annotationMark,
+.failMark {
+  color: #fff;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.55), 0 1px 1px rgba(0, 0, 0, 0.35);
+}
+
+.cardNumber {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  min-width: 14px;
+  padding: 0 2px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.cardNumber:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.mainDot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.annotationMark {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.annotationMark svg {
+  width: 9px;
+  height: 9px;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.5));
+}
+
+.progress {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: card-spin 900ms linear infinite;
+  pointer-events: none;
+}
+
+.failMark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--red);
+  font-size: 18px;
+  font-weight: 700;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+}
+
+.flash {
+  position: absolute;
+  inset: -2px;
+  border-radius: calc(var(--radius-sm) + 2px);
+  box-shadow: 0 0 0 2px var(--accent);
+  opacity: 0;
+  animation: card-flash 900ms var(--ease);
+  pointer-events: none;
+}
+
+.cardRemove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--glass-raised);
+  color: var(--fg-2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  opacity: 0;
+  transition: opacity 120ms var(--ease);
+}
+
+.card:hover .cardRemove,
+.cardRemove:focus-visible {
+  opacity: 1;
+}
+
+.cardRemove svg {
+  width: 11px;
+  height: 11px;
+}
+
+.rejections {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--red);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.imageCount {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.imageCount[data-over] {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.submit {
+  position: relative;
+  margin-left: auto;
+}
+
+.imageCount + .submit {
+  margin-left: 0;
+}
+
+.submit [aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Why Generate is unavailable: on hover or keyboard focus only. */
+.reason {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  max-width: 220px;
+  padding: 5px 8px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 7px;
+  background: var(--glass-raised);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 6px 18px rgba(20, 28, 42, 0.1);
+  color: var(--fg-2);
+  font-size: 11.5px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms var(--ease);
+}
+
+.submit:hover .reason,
+.submit:focus-within .reason {
+  opacity: 1;
+}
+
+@keyframes card-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes card-flash {
+  20%,
+  60% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress,
+  .flash {
+    animation: none;
+  }
+}

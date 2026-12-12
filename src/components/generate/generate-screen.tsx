@@ -5,9 +5,17 @@ import { useRouter } from 'next/navigation';
 
 import { createProvisionalGenerationView } from '@/components/generation/generation-view-state';
 import { useLocale } from '@/components/i18n/locale-provider';
+import {
+  draftAnnotations,
+  draftInputs,
+  inputBlocker,
+} from '@/components/input-draft/draft-state';
+import { useInputDraft } from '@/components/input-draft/input-draft-provider';
+import { useWorkspaceNotices } from '@/components/shell/workspace-notices';
 import { Button } from '@/components/ui/button';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import type { TranslationKey } from '@/lib/i18n';
-import { workspaceRoute } from '@/lib/routes';
+import { generateRoute, workspaceRoute } from '@/lib/routes';
 import {
   buildSubmitGenerationRequest,
   clearSubmissionIntent,
@@ -34,12 +42,14 @@ import {
   buildAvailableModelTargets,
   clampGenerateCount,
   createInitialGenerateTaskState,
+  resolveImageModelKeys,
   generateTaskReducer,
   normalizeQuality,
   parseGenerateCountInput,
   restoreGenerateConfiguration,
   type GenerateConfiguration,
 } from './generate-state';
+import type { InputImageAction } from './prompt-composer';
 import styles from './generate-screen.module.css';
 
 type ReadyData = {
@@ -87,14 +97,16 @@ function rememberLastSession(projectId: string, sessionId: string): void {
 function readGenerateConfiguration(
   projectId: string,
   models: ReturnType<typeof buildAvailableModelTargets>,
+  imageModels: ReturnType<typeof buildAvailableModelTargets>,
 ): GenerateConfiguration {
   try {
     return restoreGenerateConfiguration(
       window.localStorage.getItem(generateConfigurationStorageKey(projectId)),
       models,
+      imageModels,
     );
   } catch {
-    return restoreGenerateConfiguration(null, models);
+    return restoreGenerateConfiguration(null, models, imageModels);
   }
 }
 
@@ -122,13 +134,23 @@ export function GenerateScreen({
   const runtime = React.useMemo(() => getBrowserWebClientRuntime(), []);
   const nextRouter = useRouter();
   const { t } = useLocale();
+  const { showWorkspaceNotice } = useWorkspaceNotices();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
+  const input = useInputDraft();
+  const { draft, mode } = input;
+  const imageMode = mode === 'image-to-image';
+  const draftRef = React.useRef(draft);
+  draftRef.current = draft;
   const [loadState, setLoadState] = React.useState<LoadState>({ status: 'loading' });
   const [activeSessionId, setActiveSessionId] = React.useState('');
   const [selectedKeys, setSelectedKeys] = React.useState<Set<string>>(
     () => new Set(),
   );
-  const [prompt, setPrompt] = React.useState('');
+  const prompt = draft.prompt;
+  const setPrompt = input.setPrompt;
   const [aspectRatio, setAspectRatio] = React.useState('');
+  const [imageAspectRatio, setImageAspectRatio] = React.useState('');
+  const [roleNote, setRoleNote] = React.useState(true);
   const [quality, setQuality] = React.useState('');
   const [count, setCount] = React.useState(1);
   const [countInput, setCountInput] = React.useState('1');
@@ -184,10 +206,24 @@ export function GenerateScreen({
           providers,
           preferenceResult.items,
         );
-        const configuration = readGenerateConfiguration(projectId, models);
+        const imageModels = buildAvailableModelTargets(
+          providers,
+          preferenceResult.items,
+          'image-to-image',
+        );
+        const configuration = readGenerateConfiguration(projectId, models, imageModels);
         setActiveSessionId(active);
         setSelectedKeys(new Set(configuration.selectedKeys));
+        // Re-filter on every load: models may have been disabled since the draft chose them.
+        const imageKeys = resolveImageModelKeys(
+          draftRef.current.imageModelKeys,
+          configuration.imageSelectedKeys,
+          imageModels,
+        );
+        if (imageKeys) input.setImageModels(imageKeys);
         setAspectRatio(configuration.aspectRatio);
+        setImageAspectRatio(configuration.imageAspectRatio);
+        setRoleNote(configuration.roleNote);
         setQuality(configuration.quality);
         setCount(configuration.count);
         setCountInput(String(configuration.count));
@@ -215,6 +251,8 @@ export function GenerateScreen({
           loadController.current = null;
         }
       });
+    // The draft setter is stable; reading it here must not reload the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, runtime]);
 
   React.useEffect(() => {
@@ -244,48 +282,95 @@ export function GenerateScreen({
   const models = React.useMemo(
     () =>
       readyData
-        ? buildAvailableModelTargets(readyData.providers, readyData.preferences)
+        ? buildAvailableModelTargets(readyData.providers, readyData.preferences, mode)
         : [],
-    [readyData],
+    [mode, readyData],
+  );
+  // Each mode remembers its own model selection.
+  const imageKeys = draft.imageModelKeys;
+  const activeKeys = React.useMemo(
+    () => (imageMode ? new Set(imageKeys ?? []) : selectedKeys),
+    [imageKeys, imageMode, selectedKeys],
   );
   const targets = React.useMemo(
     () =>
       models
-        .filter((model) => selectedKeys.has(modelKey(model.target)))
+        .filter((model) => activeKeys.has(modelKey(model.target)))
         .map((model) => model.target),
-    [models, selectedKeys],
+    [activeKeys, models],
   );
   const controls = React.useMemo(
-    () => deriveGenerationControls(readyData?.providers ?? [], targets),
-    [readyData, targets],
+    () => deriveGenerationControls(readyData?.providers ?? [], targets, mode),
+    [mode, readyData, targets],
   );
+  const hasAnnotations = imageMode && draft.mainKey !== null && draft.annotations.length > 0;
+  const blocker = imageMode ? inputBlocker(draft, controls.maxImages) : null;
+
+  // Annotations need region control: deselect models that cannot follow them.
+  React.useEffect(() => {
+    if (!hasAnnotations || !imageKeys) return;
+    const dropped = models.filter(
+      (model) => !model.regionControl && imageKeys.includes(modelKey(model.target)),
+    );
+    if (dropped.length === 0) return;
+    const droppedKeys = new Set(dropped.map((model) => modelKey(model.target)));
+    input.setImageModels(imageKeys.filter((key) => !droppedKeys.has(key)));
+    for (const model of dropped) {
+      showWorkspaceNotice({
+        variant: 'info',
+        title: t('generate.annotationModelDropped', { model: model.displayName }),
+      });
+    }
+  }, [hasAnnotations, imageKeys, input, models, showWorkspaceNotice, t]);
 
   React.useEffect(() => {
-    setAspectRatio((current) => {
-      if (controls.aspectRatios.includes(current)) return current;
-      return controls.aspectRatios.includes('1:1')
-        ? '1:1'
-        : controls.aspectRatios[0] ?? '';
-    });
+    // Each mode keeps its own ratio; switching back restores the text-to-image one.
+    if (imageMode) {
+      setImageAspectRatio((current) =>
+        current === '' || controls.aspectRatios.includes(current) ? current : '',
+      );
+    } else {
+      setAspectRatio((current) => {
+        if (controls.aspectRatios.includes(current)) return current;
+        return controls.aspectRatios.includes('1:1')
+          ? '1:1'
+          : controls.aspectRatios[0] ?? '';
+      });
+    }
     setQuality((current) => normalizeQuality(current, controls.qualities));
     const normalizedCount = clampGenerateCount(count, controls.maxCount);
     if (normalizedCount !== count) {
       setCount(normalizedCount);
       setCountInput(String(normalizedCount));
     }
-  }, [controls.aspectRatios, controls.qualities, controls.maxCount, count]);
+  }, [controls.aspectRatios, controls.qualities, controls.maxCount, count, imageMode]);
 
   React.useEffect(() => {
     if (!readyData) return;
     rememberGenerateConfiguration(projectId, {
       selectedKeys: [...selectedKeys],
+      imageSelectedKeys: imageKeys,
       aspectRatio,
+      imageAspectRatio,
+      roleNote,
       quality,
       count,
       seed,
       negativePrompt,
     });
-  }, [aspectRatio, count, negativePrompt, projectId, quality, readyData, seed, selectedKeys]);
+  }, [
+    aspectRatio,
+    count,
+    imageAspectRatio,
+    imageKeys,
+    negativePrompt,
+    projectId,
+    quality,
+    readyData,
+    roleNote,
+    seed,
+    selectedKeys,
+  ]);
 
   const changeSession = React.useCallback(
     (id: string) => {
@@ -353,10 +438,10 @@ export function GenerateScreen({
       if (activeSessionId === deletedId) changeSession(remaining[0]?.id ?? '');
       if (task.snapshot?.sessionId === deletedId) {
         dispatchTask({ type: 'dismiss-stage' });
-        nextRouter.replace(workspaceRoute(projectId, 'generate'), { scroll: false });
+        nextRouter.replace(generateRoute(projectId, { mode }), { scroll: false });
       }
     },
-    [activeSessionId, changeSession, nextRouter, projectId, readyData, runtime, task.snapshot],
+    [activeSessionId, changeSession, mode, nextRouter, projectId, readyData, runtime, task.snapshot],
   );
 
   const renameSession = React.useCallback(
@@ -393,6 +478,7 @@ export function GenerateScreen({
 
   const submit = React.useCallback(async () => {
     if (!readyData || submitting || submissionInFlight.current) return;
+    if (blocker) return;
     setFormError(null);
     setSubmissionError(null);
     if (!prompt.trim()) {
@@ -418,6 +504,18 @@ export function GenerateScreen({
       return;
     }
 
+    // Text-to-image never carries the hidden cards: what is shown is what is sent.
+    const annotations = imageMode ? draftAnnotations(draft) : undefined;
+    const imageFields: Partial<SubmitGenerationPayload> = imageMode
+      ? {
+          mode: 'image-to-image',
+          inputs: draftInputs(draft),
+          ...(annotations ? { annotations } : {}),
+          ...(roleNote ? {} : { roleNote: false }),
+          // An omitted ratio follows the main image on the server.
+          ...(imageAspectRatio ? { aspectRatio: imageAspectRatio } : {}),
+        }
+      : { aspectRatio: aspectRatio || null };
     let payload: SubmitGenerationPayload;
     try {
       payload = buildSubmitGenerationRequest(
@@ -425,7 +523,7 @@ export function GenerateScreen({
           prompt: prompt.trim(),
           targets,
           sessionId: activeSessionId,
-          aspectRatio: aspectRatio || null,
+          ...imageFields,
           quality: quality || null,
           count: parsedCount,
           seed: controls.canSetSeed ? parsedSeed : null,
@@ -459,6 +557,8 @@ export function GenerateScreen({
       const response = await runtime.client.submitGeneration(request);
       clearSubmissionIntent(intent.clientRequestId);
       if (!mounted.current || sequence !== submissionSequence.current) return;
+      // Annotations were sent with this generation; the prompt and images stay.
+      if (annotations) input.setAnnotations([]);
       dispatchTask({
         type: 'submit-succeeded',
         sequence,
@@ -471,14 +571,14 @@ export function GenerateScreen({
           targets: payload.targets,
         }),
       });
-      const href =
-        workspaceRoute(projectId, 'generate') +
-        '?generation=' +
-        encodeURIComponent(response.id);
-      nextRouter.replace(href, { scroll: false });
+      nextRouter.replace(generateRoute(projectId, { mode, generationId: response.id }), {
+        scroll: false,
+      });
     } catch (cause) {
       if (mounted.current && sequence === submissionSequence.current) {
-        setSubmissionError(mapGenerateError(cause, 'submit'));
+        const presentation = mapGenerateError(cause, 'submit');
+        if (presentation.inputNumber !== undefined) input.markUnavailable(presentation.inputNumber);
+        setSubmissionError(presentation);
       }
     } finally {
       if (sequence === submissionSequence.current) {
@@ -489,6 +589,13 @@ export function GenerateScreen({
   }, [
     activeSessionId,
     aspectRatio,
+    blocker,
+    draft,
+    imageAspectRatio,
+    imageMode,
+    input,
+    mode,
+    roleNote,
     controls.canSetNegativePrompt,
     controls.canSetSeed,
     controls.maxCount,
@@ -507,8 +614,8 @@ export function GenerateScreen({
 
   const backToCompose = React.useCallback(() => {
     dispatchTask({ type: 'dismiss-stage' });
-    nextRouter.replace(workspaceRoute(projectId, 'generate'), { scroll: false });
-  }, [nextRouter, projectId]);
+    nextRouter.replace(generateRoute(projectId, { mode }), { scroll: false });
+  }, [mode, nextRouter, projectId]);
 
   const receiveSnapshot = React.useCallback((snapshot: GenerationView) => {
     dispatchTask({
@@ -542,6 +649,55 @@ export function GenerateScreen({
       handleErrorAction(action);
     },
     [handleErrorAction, load],
+  );
+
+  /** Resolves false when the user keeps the annotations; callers then change nothing. */
+  const handleImageAction = React.useCallback(
+    async ({ type, key }: InputImageAction): Promise<boolean> => {
+      const current = draftRef.current;
+      const oldMain = current.images.find((image) => image.key === current.mainKey);
+      // Annotations live on the main image; anything that moves it away asks first.
+      const dropsAnnotations =
+        oldMain !== undefined &&
+        current.annotations.length > 0 &&
+        (type === 'remove' || type === 'unset-main'
+          ? key === oldMain.key
+          : (type === 'set-main' || type === 'edit') && key !== oldMain.key);
+      if (
+        dropsAnnotations &&
+        !(await confirm({
+          title: t('generate.input.dropAnnotations', {
+            number: oldMain.number,
+            count: current.annotations.length,
+          }),
+          confirmLabel: t('generate.input.dropAnnotationsConfirm'),
+          cancelLabel: t('generate.input.keepAnnotations'),
+          tone: 'danger',
+        }))
+      ) {
+        return false;
+      }
+      setSubmissionError(null);
+      switch (type) {
+        case 'remove':
+          input.removeImage(key);
+          break;
+        case 'retry':
+          input.retryUpload(key);
+          break;
+        case 'set-main':
+          input.setMain(key);
+          break;
+        case 'unset-main':
+          input.setMain(null);
+          break;
+        case 'edit':
+          input.setMain(key);
+          input.openImageEditor({ entry: 'draft', imageKey: key, sessionId: activeSessionId });
+      }
+      return true;
+    },
+    [activeSessionId, confirm, input, t],
   );
 
   if (loadState.status === 'loading') {
@@ -581,79 +737,97 @@ export function GenerateScreen({
   }
 
   return (
-    <GenerateCompose
-      projectId={projectId}
-      sessions={loadState.data.sessions}
-      activeSessionId={activeSessionId}
-      sessionBusy={sessionBusy}
-      sessionError={sessionError ? t('generate.sessionError') : null}
-      hasConfiguredProviders={loadState.data.providers.length > 0}
-      models={models}
-      selectedKeys={selectedKeys}
-      controls={controls}
-      prompt={prompt}
-      aspectRatio={aspectRatio}
-      quality={quality}
-      count={count}
-      countInput={countInput}
-      seed={seed}
-      negativePrompt={negativePrompt}
-      formError={formError ? t(formError) : null}
-      submissionError={submissionError}
-      submitting={submitting}
-      currentGenerationId={task.currentGenerationId}
-      currentSnapshot={task.snapshot}
-      onReceiveSnapshot={receiveSnapshot}
-      onBackToCompose={backToCompose}
-      onSessionChange={changeSession}
-      onCreateSession={createSession}
-      onRenameSession={renameSession}
-      onSessionDeleted={(id) => void removeSession(id)}
-      onPromptChange={(value) => {
-        setPrompt(value);
-        setFormError(null);
-        setSubmissionError(null);
-      }}
-      onToggleModel={(key) => {
-        setSelectedKeys((current) => {
-          const next = new Set(current);
-          if (next.has(key)) next.delete(key);
-          else next.add(key);
-          return next;
-        });
-        setFormError(null);
-        setSubmissionError(null);
-      }}
-      onAspectRatioChange={(value) => {
-        setAspectRatio(value);
-        setSubmissionError(null);
-      }}
-      onQualityChange={(value) => {
-        setQuality(value);
-        setSubmissionError(null);
-      }}
-      onCountChange={(value) => {
-        setCountInput(value);
-        const parsed = parseGenerateCountInput(value, controls.maxCount);
-        if (parsed !== null) setCount(parsed);
-        setFormError(null);
-        setSubmissionError(null);
-      }}
-      onSeedChange={(value) => {
-        setSeed(value);
-        setSubmissionError(null);
-      }}
-      onNegativePromptChange={(value) => {
-        setNegativePrompt(value);
-        setSubmissionError(null);
-      }}
-      onClear={() => {
-        setPrompt('');
-        setFormError(null);
-        setSubmissionError(null);
-      }}
-      onSubmit={() => void submit()}
-      onSubmissionAction={handleErrorAction}
-    />
+    <>
+      <GenerateCompose
+        projectId={projectId}
+        mode={mode}
+        input={{
+          draft,
+          rejections: input.rejections,
+          blocker,
+          maxImages: controls.maxImages,
+          onAddFiles: input.addFiles,
+          onImageAction: handleImageAction,
+          onFlashEnd: input.clearFlash,
+        }}
+        roleNote={roleNote}
+        onRoleNoteChange={setRoleNote}
+        sessions={loadState.data.sessions}
+        activeSessionId={activeSessionId}
+        sessionBusy={sessionBusy}
+        sessionError={sessionError ? t('generate.sessionError') : null}
+        hasConfiguredProviders={loadState.data.providers.length > 0}
+        models={models}
+        selectedKeys={activeKeys}
+        controls={controls}
+        prompt={prompt}
+        aspectRatio={imageMode ? imageAspectRatio : aspectRatio}
+        quality={quality}
+        count={count}
+        countInput={countInput}
+        seed={seed}
+        negativePrompt={negativePrompt}
+        formError={formError ? t(formError) : null}
+        submissionError={submissionError}
+        submitting={submitting}
+        currentGenerationId={task.currentGenerationId}
+        currentSnapshot={task.snapshot}
+        onReceiveSnapshot={receiveSnapshot}
+        onBackToCompose={backToCompose}
+        onSessionChange={changeSession}
+        onCreateSession={createSession}
+        onRenameSession={renameSession}
+        onSessionDeleted={(id) => void removeSession(id)}
+        onPromptChange={(value) => {
+          setPrompt(value);
+          setFormError(null);
+          setSubmissionError(null);
+        }}
+        onToggleModel={(key) => {
+          const toggle = (current: ReadonlySet<string>) => {
+            const next = new Set(current);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+          };
+          if (imageMode) input.setImageModels([...toggle(activeKeys)]);
+          else setSelectedKeys(toggle);
+          setFormError(null);
+          setSubmissionError(null);
+        }}
+        onAspectRatioChange={(value) => {
+          if (imageMode) setImageAspectRatio(value);
+          else setAspectRatio(value);
+          setSubmissionError(null);
+        }}
+        onQualityChange={(value) => {
+          setQuality(value);
+          setSubmissionError(null);
+        }}
+        onCountChange={(value) => {
+          setCountInput(value);
+          const parsed = parseGenerateCountInput(value, controls.maxCount);
+          if (parsed !== null) setCount(parsed);
+          setFormError(null);
+          setSubmissionError(null);
+        }}
+        onSeedChange={(value) => {
+          setSeed(value);
+          setSubmissionError(null);
+        }}
+        onNegativePromptChange={(value) => {
+          setNegativePrompt(value);
+          setSubmissionError(null);
+        }}
+        onClear={() => {
+          setPrompt('');
+          setFormError(null);
+          setSubmissionError(null);
+        }}
+        onSubmit={() => void submit()}
+        onSubmissionAction={handleErrorAction}
+      />
+      {confirmDialog}
+    </>
   );
 }

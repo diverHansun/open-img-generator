@@ -26,12 +26,20 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import type { TranslationKey } from '@/lib/i18n';
-import { HOME_ROUTE, workspaceRoute, type WorkspaceSection } from '@/lib/routes';
+import {
+  HOME_ROUTE,
+  generateRoute,
+  workspaceRoute,
+  type WorkspaceSection,
+} from '@/lib/routes';
 import {
   getBrowserWebClientRuntime,
   type Project,
 } from '@/lib/web-client';
 
+import { InputDraftProvider, useInputDraft } from '@/components/input-draft/input-draft-provider';
+
+import { GenerateModeSwitch } from './generate-mode-switch';
 import styles from './workspace-shell.module.css';
 import { WorkspaceNoticeProvider } from './workspace-notices';
 
@@ -103,6 +111,7 @@ function WorkspaceNavigation({
   onNavigate?: () => void;
 }) {
   const { t } = useLocale();
+  const { lastMode } = useInputDraft();
   const workItems = navigation.filter((item) => item.group === 'work');
   const configItems = navigation.filter((item) => item.group === 'config');
 
@@ -112,7 +121,8 @@ function WorkspaceNavigation({
     return (
       <Link
         key={segment}
-        href={href}
+        // Generate reopens in the mode it last showed for this project.
+        href={segment === 'generate' ? generateRoute(projectId, { mode: lastMode }) : href}
         className={active ? styles.activeLink : styles.navLink}
         aria-current={active ? 'page' : undefined}
         onClick={onNavigate}
@@ -226,143 +236,154 @@ export function WorkspaceShell({
     [project],
   );
 
+  // The image-to-image draft outlives page switches inside one project.
   return (
-    <div className={styles.shell} data-collapsed={collapsed ? 'true' : undefined}>
-      <a className={styles.skipLink} href="#workspace-content">
-        {t('common.skipMain')}
-      </a>
-      <aside
-        id="workspace-sidebar"
-        className={styles.sidebar}
-        inert={collapsed || undefined}
-        aria-hidden={collapsed || undefined}
-      >
-        <div className={styles.sideTop}>
-          <Link className={styles.backLink} href={HOME_ROUTE}>
-            <ArrowLeft aria-hidden="true" />
-            <span>{t('shell.back')}</span>
-          </Link>
-          <button
-            type="button"
-            ref={sidebarToggle}
-            className={styles.sideToggle}
-            aria-expanded={!collapsed}
-            aria-controls="workspace-sidebar"
-            onClick={toggleSidebar}
-            aria-label={toggleLabel}
-            title={toggleLabel}
+    <WorkspaceNoticeProvider>
+      <InputDraftProvider key={projectId} projectId={projectId}>
+        <div className={styles.shell} data-collapsed={collapsed ? 'true' : undefined}>
+          <a className={styles.skipLink} href="#workspace-content">
+            {t('common.skipMain')}
+          </a>
+          <aside
+            id="workspace-sidebar"
+            className={styles.sidebar}
+            inert={collapsed || undefined}
+            aria-hidden={collapsed || undefined}
           >
-            <SidebarToggleIcon open={!collapsed} />
-          </button>
-        </div>
+            <div className={styles.sideTop}>
+              <Link className={styles.backLink} href={HOME_ROUTE}>
+                <ArrowLeft aria-hidden="true" />
+                <span>{t('shell.back')}</span>
+              </Link>
+              <button
+                type="button"
+                ref={sidebarToggle}
+                className={styles.sideToggle}
+                aria-expanded={!collapsed}
+                aria-controls="workspace-sidebar"
+                onClick={toggleSidebar}
+                aria-label={toggleLabel}
+                title={toggleLabel}
+              >
+                <SidebarToggleIcon open={!collapsed} />
+              </button>
+            </div>
 
-        <div className={styles.workspaceTitle} title={title}>
-          {title}
-        </div>
+            <div className={styles.workspaceTitle} title={title}>
+              {title}
+            </div>
 
-        <div className={styles.sideScroll}>
-          <WorkspaceNavigation projectId={projectId} pathname={pathname} />
-        </div>
+            <div className={styles.sideScroll}>
+              <WorkspaceNavigation projectId={projectId} pathname={pathname} />
+            </div>
 
-        <div className={styles.sidebarFooter}>
-          <LocaleSwitcher />
-        </div>
-      </aside>
-
-      <header className={styles.mobileHeader}>
-        <strong>{title}</strong>
-        <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
-          <DialogTrigger asChild>
-            <Button variant="secondary" size="icon" aria-label={t('shell.menu')}>
-              <Menu aria-hidden="true" />
-            </Button>
-          </DialogTrigger>
-          <DialogContent className={styles.mobileMenu} closeLabel={t('common.close')}>
-            <DialogHeader>
-              <DialogTitle>{title}</DialogTitle>
-              <DialogDescription>{t('brand.name')}</DialogDescription>
-            </DialogHeader>
-            <Link
-              className={styles.mobileBackLink}
-              href={HOME_ROUTE}
-              onClick={() => setMenuOpen(false)}
-            >
-              <ArrowLeft aria-hidden="true" />
-              {t('shell.back')}
-            </Link>
-            <WorkspaceNavigation
-              projectId={projectId}
-              pathname={pathname}
-              onNavigate={() => setMenuOpen(false)}
-            />
-            <LocaleSwitcher />
-          </DialogContent>
-        </Dialog>
-      </header>
-
-      <div className={styles.viewport}>
-        <header className={styles.topBar}>
-          {collapsed ? (
-            <button
-              type="button"
-              ref={topBarToggle}
-              className={styles.sideToggle}
-              aria-expanded={false}
-              aria-controls="workspace-sidebar"
-              onClick={toggleSidebar}
-              aria-label={toggleLabel}
-              title={toggleLabel}
-            >
-              <SidebarToggleIcon open={false} />
-            </button>
-          ) : null}
-          <div className={styles.crumb}>
-            {collapsed ? (
-              <>
-                <Link href={HOME_ROUTE} className={styles.crumbHome}>
-                  {t('shell.back')}
-                </Link>
-                <i>/</i>
-              </>
-            ) : null}
-            <span>{title}</span>
-            {activeSectionLabel ? (
-              <>
-                <i>/</i>
-                <b>{activeSectionLabel}</b>
-              </>
-            ) : null}
-          </div>
-          {collapsed ? (
-            <div className={styles.topActions}>
+            <div className={styles.sidebarFooter}>
               <LocaleSwitcher />
             </div>
-          ) : null}
-        </header>
+          </aside>
 
-        <main id="workspace-content" className={styles.main}>
-          {error ? (
-            <section className={styles.errorState}>
-              <p>{t('workspace.notFound')}</p>
-              <small>{error.message}</small>
-              <div>
-                <Button type="button" variant="secondary" onClick={() => void loadProject()}>
-                  {t('common.retry')}
+          <header className={styles.mobileHeader}>
+            <strong>{title}</strong>
+            <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
+              <DialogTrigger asChild>
+                <Button variant="secondary" size="icon" aria-label={t('shell.menu')}>
+                  <Menu aria-hidden="true" />
                 </Button>
-                <Button asChild variant="ghost">
-                  <Link href={HOME_ROUTE}>{t('workspace.backHome')}</Link>
-                </Button>
+              </DialogTrigger>
+              <DialogContent className={styles.mobileMenu} closeLabel={t('common.close')}>
+                <DialogHeader>
+                  <DialogTitle>{title}</DialogTitle>
+                  <DialogDescription>{t('brand.name')}</DialogDescription>
+                </DialogHeader>
+                <Link
+                  className={styles.mobileBackLink}
+                  href={HOME_ROUTE}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <ArrowLeft aria-hidden="true" />
+                  {t('shell.back')}
+                </Link>
+                <WorkspaceNavigation
+                  projectId={projectId}
+                  pathname={pathname}
+                  onNavigate={() => setMenuOpen(false)}
+                />
+                <LocaleSwitcher />
+              </DialogContent>
+            </Dialog>
+          </header>
+
+          <div className={styles.viewport}>
+            <header className={styles.topBar}>
+              {collapsed ? (
+                <button
+                  type="button"
+                  ref={topBarToggle}
+                  className={styles.sideToggle}
+                  aria-expanded={false}
+                  aria-controls="workspace-sidebar"
+                  onClick={toggleSidebar}
+                  aria-label={toggleLabel}
+                  title={toggleLabel}
+                >
+                  <SidebarToggleIcon open={false} />
+                </button>
+              ) : null}
+              <div className={styles.crumb}>
+                {collapsed ? (
+                  <>
+                    <Link href={HOME_ROUTE} className={styles.crumbHome}>
+                      {t('shell.back')}
+                    </Link>
+                    <i>/</i>
+                  </>
+                ) : null}
+                <span>{title}</span>
+                {activeSectionLabel ? (
+                  <>
+                    <i>/</i>
+                    <b>{activeSectionLabel}</b>
+                  </>
+                ) : null}
+                {activeNav?.segment === 'generate' ? (
+                  <>
+                    <i>/</i>
+                    <GenerateModeSwitch />
+                  </>
+                ) : null}
               </div>
-            </section>
-          ) : workspace ? (
-            <WorkspaceContext.Provider value={workspace}>
-              <WorkspaceNoticeProvider>{children}</WorkspaceNoticeProvider>
-            </WorkspaceContext.Provider>
-          ) : (
-            <p className={styles.loading}>{t('workspace.loading')}</p>
-          )}
-        </main>
-      </div>
-    </div>
+              {collapsed ? (
+                <div className={styles.topActions}>
+                  <LocaleSwitcher />
+                </div>
+              ) : null}
+            </header>
+
+            <main id="workspace-content" className={styles.main}>
+              {error ? (
+                <section className={styles.errorState}>
+                  <p>{t('workspace.notFound')}</p>
+                  <small>{error.message}</small>
+                  <div>
+                    <Button type="button" variant="secondary" onClick={() => void loadProject()}>
+                      {t('common.retry')}
+                    </Button>
+                    <Button asChild variant="ghost">
+                      <Link href={HOME_ROUTE}>{t('workspace.backHome')}</Link>
+                    </Button>
+                  </div>
+                </section>
+              ) : workspace ? (
+                <WorkspaceContext.Provider value={workspace}>
+                  {children}
+                </WorkspaceContext.Provider>
+              ) : (
+                <p className={styles.loading}>{t('workspace.loading')}</p>
+              )}
+            </main>
+          </div>
+        </div>
+      </InputDraftProvider>
+    </WorkspaceNoticeProvider>
   );
 }

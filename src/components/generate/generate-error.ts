@@ -12,6 +12,11 @@ export type GenerateErrorAction =
 
 export type GenerateErrorPresentation = {
   messageKey: TranslationKey;
+  messageValues?: Record<string, number>;
+  /** "图N" the server could not use; its card gets marked. */
+  inputNumber?: number;
+  /** Mark number of the rejected annotation, so the editor can select it. */
+  annotationNumber?: number;
   action: GenerateErrorAction;
   requestId?: string;
   retryAfterSeconds?: number;
@@ -72,15 +77,69 @@ function unknownPresentation(
   };
 }
 
+function positiveInteger(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
+/** Image-to-image validation names the field, the reason and sometimes the image or mark. */
+function inputValidationPresentation(
+  details: Record<string, unknown> | undefined,
+): Pick<GenerateErrorPresentation, 'messageKey' | 'action' | 'messageValues' | 'inputNumber' | 'annotationNumber'> | null {
+  if (!details) return null;
+  const inputNumber = positiveInteger(details.inputNumber);
+  const annotationNumber = positiveInteger(details.annotationNumber);
+  if (inputNumber !== undefined && details.reason === 'unavailable') {
+    return {
+      messageKey: 'generate.error.inputUnavailable',
+      messageValues: { number: inputNumber },
+      inputNumber,
+      action: 'none',
+    };
+  }
+  if (annotationNumber !== undefined) {
+    return {
+      messageKey: 'generate.error.annotationInvalid',
+      messageValues: { number: annotationNumber },
+      annotationNumber,
+      action: 'none',
+    };
+  }
+  switch (details.reason) {
+    case 'too_many':
+      return details.field === 'inputs'
+        ? { messageKey: 'generate.error.tooManyInputs', action: 'none' }
+        : null;
+    case 'image_input_unsupported':
+      return { messageKey: 'generate.error.imageInputUnsupported', action: 'none' };
+    case 'target_model_unsupported':
+      return { messageKey: 'generate.error.annotationUnsupported', action: 'none' };
+    case 'requires_main_image':
+      return { messageKey: 'generate.error.annotationRequiresMain', action: 'none' };
+    case 'provider_unavailable':
+    case 'model_unavailable':
+      return { messageKey: 'generate.error.configuration', action: 'configure-providers' };
+    default:
+      return null;
+  }
+}
+
 export function mapGenerateError(
   cause: unknown,
   operation: GenerateOperation,
 ): GenerateErrorPresentation {
   const error = cause instanceof ApiClientError ? cause : null;
-  let presentation: Pick<GenerateErrorPresentation, 'messageKey' | 'action'>;
+  let presentation: Pick<
+    GenerateErrorPresentation,
+    'messageKey' | 'action' | 'messageValues' | 'inputNumber' | 'annotationNumber'
+  >;
 
   switch (error?.code) {
     case 'VALIDATION_ERROR':
+      presentation = inputValidationPresentation(error.details) ?? {
+        messageKey: 'generate.error.validation',
+        action: 'none',
+      };
+      break;
     case 'INVALID_JSON':
     case 'PAYLOAD_TOO_LARGE':
       presentation = {

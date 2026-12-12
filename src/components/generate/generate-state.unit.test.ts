@@ -5,6 +5,8 @@ import type { GenerationView, ProviderInfo } from '@/lib/web-client';
 import {
   buildAvailableModelTargets,
   clampGenerateCount,
+  defaultImageModelKeys,
+  resolveImageModelKeys,
   createInitialGenerateTaskState,
   generateTaskReducer,
   normalizeQuality,
@@ -62,13 +64,86 @@ describe('generate state', () => {
       ),
     ).toEqual({
       selectedKeys: ['fal:flux'],
+      // Saved before image-to-image existed: its own fields take defaults.
+      imageSelectedKeys: null,
       aspectRatio: '3:2',
+      imageAspectRatio: '',
+      roleNote: true,
       // Saved before quality existed: restores as the provider default.
       quality: '',
       count: 3,
       seed: '42',
       negativePrompt: 'blurry',
     });
+  });
+
+  it('lists only image-input models in image-to-image and picks Sunburst first', () => {
+    const imageProviders: ProviderInfo[] = [
+      ...providers,
+      {
+        id: 'openrouter',
+        displayName: 'OpenRouter',
+        models: [{
+          ...providers[0]!.models[0]!, providerId: 'openrouter', model: 'openai/gpt-image-2.6-sunburst',
+          modes: ['text-to-image', 'image-to-image'], imageInput: { maxImages: 16, regionControl: 'markup' },
+        }],
+      },
+      {
+        id: 'openai',
+        displayName: 'OpenAI',
+        models: [{
+          ...providers[0]!.models[0]!, providerId: 'openai', model: 'gpt-image-2.6-sunburst',
+          modes: ['text-to-image', 'image-to-image'], imageInput: { maxImages: 16 },
+        }],
+      },
+    ];
+    const imageModels = buildAvailableModelTargets(imageProviders, [], 'image-to-image');
+    expect(imageModels.map((model) => model.target.provider)).toEqual(['openrouter', 'openai']);
+    expect(imageModels.map((model) => model.regionControl)).toEqual([true, false]);
+    expect(defaultImageModelKeys(imageModels)).toEqual(['openai:gpt-image-2.6-sunburst']);
+    expect(defaultImageModelKeys(imageModels.slice(0, 1))).toEqual([
+      'openrouter:openai/gpt-image-2.6-sunburst',
+    ]);
+    expect(defaultImageModelKeys([])).toEqual([]);
+  });
+
+  it('restores the image-to-image selection against the image model list, not the text one', () => {
+    const textModels = buildAvailableModelTargets(providers, []);
+    const imageModels = [{
+      target: { provider: 'openai' as const, model: 'gpt-image-2.6-sunburst' },
+      providerName: 'OpenAI', displayName: 'Sunburst', protocol: 'sync' as const, regionControl: true,
+    }];
+    const restored = restoreGenerateConfiguration(
+      JSON.stringify({
+        selectedKeys: ['fal:flux'],
+        imageSelectedKeys: ['openai:gpt-image-2.6-sunburst', 'fal:flux'],
+        aspectRatio: '1:1', count: 1, seed: '', negativePrompt: '',
+      }),
+      textModels,
+      imageModels,
+    );
+    expect(restored.selectedKeys).toEqual(['fal:flux']);
+    expect(restored.imageSelectedKeys).toEqual(['openai:gpt-image-2.6-sunburst']);
+  });
+
+  it('keeps the image model choice null until there is something to pick', () => {
+    const sunburst = [{
+      target: { provider: 'openai' as const, model: 'gpt-image-2.6-sunburst' },
+      providerName: 'OpenAI', displayName: 'Sunburst', protocol: 'sync' as const, regionControl: true,
+    }];
+    // No image model configured yet: nothing is saved, so Sunburst wins later.
+    expect(resolveImageModelKeys(null, null, [])).toBeNull();
+    expect(resolveImageModelKeys(null, null, sunburst)).toEqual(['openai:gpt-image-2.6-sunburst']);
+    // A remembered choice that is still enabled is kept.
+    expect(resolveImageModelKeys(null, ['openai:gpt-image-2.6-sunburst'], sunburst)).toEqual([
+      'openai:gpt-image-2.6-sunburst',
+    ]);
+    // Models disabled since the draft chose them are dropped, falling back to the default.
+    expect(resolveImageModelKeys(['doubao:seedream'], null, sunburst)).toEqual([
+      'openai:gpt-image-2.6-sunburst',
+    ]);
+    // With nothing left at all, the live draft is cleared rather than left stale.
+    expect(resolveImageModelKeys(['doubao:seedream'], null, [])).toEqual([]);
   });
 
   it('restores a remembered quality tier', () => {

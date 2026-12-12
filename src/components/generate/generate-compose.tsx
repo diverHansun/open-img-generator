@@ -10,6 +10,7 @@ import {
 import { useLocale } from '@/components/i18n/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import type { GenerateMode } from '@/lib/routes';
 import type {
   GenerationControls,
   GenerationView,
@@ -18,6 +19,7 @@ import type {
 
 import { GenerateInspector } from './generate-inspector';
 import { GenerateStage } from './generate-stage';
+import { PromptComposer, type PromptComposerProps } from './prompt-composer';
 import { useWorkbenchResize } from './use-workbench-resize';
 import {
   getGenerateErrorActionLabelKey,
@@ -27,8 +29,17 @@ import {
 import type { AvailableModelTarget } from './generate-state';
 import styles from './generate-screen.module.css';
 
+/** The draft's share of the prompt box: cards, upload state and their actions. */
+export type ComposeInputProps = Pick<
+  PromptComposerProps,
+  'draft' | 'rejections' | 'blocker' | 'maxImages' | 'onAddFiles' | 'onImageAction' | 'onFlashEnd'
+>;
+
 export type GenerateComposeProps = {
   projectId: string;
+  mode: GenerateMode;
+  input: ComposeInputProps;
+  roleNote: boolean;
   sessions: Session[];
   activeSessionId: string;
   sessionBusy: boolean;
@@ -62,6 +73,7 @@ export type GenerateComposeProps = {
   onCountChange: (value: string) => void;
   onSeedChange: (value: string) => void;
   onNegativePromptChange: (value: string) => void;
+  onRoleNoteChange: (value: boolean) => void;
   onClear: () => void;
   onSubmit: () => void;
   onSubmissionAction: (action: GenerateErrorAction) => void;
@@ -73,6 +85,9 @@ function sessionTitle(session: Session, fallback: string): string {
 
 export function GenerateCompose({
   projectId,
+  mode,
+  input,
+  roleNote,
   sessions,
   activeSessionId,
   sessionBusy,
@@ -106,6 +121,7 @@ export function GenerateCompose({
   onCountChange,
   onSeedChange,
   onNegativePromptChange,
+  onRoleNoteChange,
   onClear,
   onSubmit,
   onSubmissionAction,
@@ -264,47 +280,15 @@ export function GenerateCompose({
           </p>
         ) : null}
 
-        <div className={styles.promptCard}>
-          <div className={styles.promptHead}>
-            <label htmlFor="generation-prompt">{t('generate.composeTitle')}</label>
-            <span className={styles.promptCount}>
-              {t('generate.promptCount', { count: prompt.length })}
-            </span>
-          </div>
-          <textarea
-            id="generation-prompt"
-            rows={5}
-            value={prompt}
-            placeholder={t('generate.promptPlaceholder')}
-            onChange={(event) => onPromptChange(event.target.value)}
-            onKeyDown={(event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                event.preventDefault();
-                onSubmit();
-              }
-            }}
-          />
-          <div className={styles.promptFoot}>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={submitting || prompt.length === 0}
-              onClick={onClear}
-            >
-              {t('generate.clear')}
-            </Button>
-            <span className={styles.impactNote}>
-              {t('generate.generationImpact', {
-                calls: selectedKeys.size,
-                images: selectedKeys.size * count,
-              })}
-            </span>
-            <Button type="button" size="sm" disabled={submitting} onClick={onSubmit}>
-              {t(submitting ? 'generate.submitting' : 'generate.submit')}
-            </Button>
-          </div>
-        </div>
+        <PromptComposer
+          mode={mode}
+          prompt={prompt}
+          submitting={submitting}
+          onPromptChange={onPromptChange}
+          onClear={onClear}
+          onSubmit={onSubmit}
+          {...input}
+        />
 
         {formError ? (
           <p className={styles.inlineError} role="alert">
@@ -314,7 +298,7 @@ export function GenerateCompose({
 
         {submissionError ? (
           <div className={styles.submissionNotice} role="alert">
-            <p>{t(submissionError.messageKey)}</p>
+            <p>{t(submissionError.messageKey, submissionError.messageValues)}</p>
             {submissionError.retryAfterSeconds !== undefined ? (
               <small>
                 {t('generate.error.retryAfter', {
@@ -344,6 +328,15 @@ export function GenerateCompose({
 
         <GenerateInspector
           projectId={projectId}
+          mode={mode}
+          hasMainImage={input.draft.mainKey !== null}
+          hasAnnotations={
+            mode === 'image-to-image' &&
+            input.draft.mainKey !== null &&
+            input.draft.annotations.length > 0
+          }
+          roleNote={roleNote}
+          onRoleNoteChange={onRoleNoteChange}
           hasConfiguredProviders={hasConfiguredProviders}
           models={models}
           selectedKeys={selectedKeys}
@@ -388,7 +381,11 @@ export function GenerateCompose({
             <div className={styles.standbyBar}>
               <span className={styles.standbyTitle}>{t('generate.currentTask')}</span>
               <span className={styles.standbyMeta}>
-                {aspectRatio || '1:1'} ·{' '}
+                {aspectRatio ||
+                  (mode === 'image-to-image'
+                    ? t(input.draft.mainKey ? 'generate.aspectFollowMain' : 'generate.aspectAuto')
+                    : '1:1')}{' '}
+                ·{' '}
                 {t('generate.generationImpact', {
                   calls: selectedKeys.size,
                   images: selectedKeys.size * count,

@@ -1,0 +1,61 @@
+/* One light frosted bar floating on the image; buttons have no fill of their own. */
+.bar {
+  position: absolute;
+  z-index: 2;
+  bottom: 16px;
+  left: 50%;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 12px;
+  background: var(--glass-raised);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 8px 24px rgba(20, 28, 42, 0.12);
+  transform: translateX(-50%);
+}
+
+.bar button {
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 120ms var(--ease), color 120ms var(--ease);
+}
+
+.bar button:hover:not(:disabled) {
+  background: var(--pill);
+  color: var(--fg);
+}
+
+.bar button:disabled {
+  cursor: progress;
+}
+
+.bar svg {
+  width: 14px;
+  height: 14px;
+}
+
+.spin {
+  animation: actions-spin 900ms linear infinite;
+}
+
+@keyframes actions-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}

@@ -167,48 +167,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.promptCard textarea {
-  display: block;
-  width: 100%;
-  min-height: 124px;
-  max-height: 240px;
-  padding: 10px 12px;
-  resize: vertical;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: var(--pill);
-  color: var(--fg);
-  font-size: 13px;
-  line-height: 1.55;
-  outline: none;
-}
-
-.promptCard textarea::placeholder {
-  color: var(--muted);
-}
-
-.promptCard textarea:focus {
-  border-color: var(--line);
-  background: rgba(255, 255, 255, 0.8);
-  box-shadow: 0 0 0 2px rgba(28, 28, 33, 0.08);
-}
-
 .promptFoot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
   padding: 0;
-}
-
-.impactNote {
-  min-width: 0;
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.35;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
 .inlineError {
@@ -1218,4 +1181,14 @@
   .jobWho code {
     width: 100%;
   }
+}
+
+.modelRow[data-disabled],
+.modelRowSelected[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.advRow [data-slot='switch'] {
+  justify-self: start;
 }

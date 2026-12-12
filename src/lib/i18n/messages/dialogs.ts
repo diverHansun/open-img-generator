@@ -89,6 +89,15 @@ export const dialogsZhCN = {
   'dialogs.deletingSession': '正在删除',
   'dialogs.deleteSessionBusy': '该 Session 还有正在生成的任务，请等待完成或取消后再删除。',
   'dialogs.deleteSessionError': 'Session 暂时无法删除，请重试。',
+  'generation.inputs.title': '输入',
+  'generation.inputs.deleted': '已删除',
+  'generation.inputs.sentPrompt': '实际发送的提示词',
+  'generation.jobError.inputUnavailable': '输入图已不可用。',
+  'generation.jobError.inputUnavailableNumbered': '图{number} 已不可用。',
+  'generation.jobError.inputImageInvalid': '输入图无法读取。',
+  'generation.jobError.inputImageInvalidNumbered': '图{number} 无法读取。',
+  'generation.jobError.annotationInvalid': '标注数据无效。',
+  'generation.jobError.annotationInvalidNumbered': '第 {number} 条标注无效。',
 } as const;
 
 export const dialogsEn: Record<keyof typeof dialogsZhCN, string> = {
@@ -182,4 +191,13 @@ export const dialogsEn: Record<keyof typeof dialogsZhCN, string> = {
   'dialogs.deletingSession': 'Deleting',
   'dialogs.deleteSessionBusy': 'This session still has generations in progress. Wait for them to finish or cancel them first.',
   'dialogs.deleteSessionError': 'The session could not be deleted. Try again.',
+  'generation.inputs.title': 'Inputs',
+  'generation.inputs.deleted': 'Deleted',
+  'generation.inputs.sentPrompt': 'Sent prompt',
+  'generation.jobError.inputUnavailable': 'An input image is unavailable.',
+  'generation.jobError.inputUnavailableNumbered': 'Image {number} is unavailable.',
+  'generation.jobError.inputImageInvalid': 'An input image could not be read.',
+  'generation.jobError.inputImageInvalidNumbered': 'Image {number} could not be read.',
+  'generation.jobError.annotationInvalid': 'The annotation data is invalid.',
+  'generation.jobError.annotationInvalidNumbered': 'Annotation {number} is invalid.',
 };

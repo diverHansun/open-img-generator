@@ -31,7 +31,7 @@ export function DialogContent({
         {...props}
       >
         {children}
-        <DialogPrimitive.Close className="absolute right-3 top-3 grid size-7 place-items-center rounded-[7px] border-0 bg-transparent text-[var(--muted)] outline-none transition-colors hover:bg-[var(--pill)] hover:text-[var(--fg)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]">
+        <DialogPrimitive.Close data-slot="dialog-close" className="absolute right-3 top-3 grid size-7 place-items-center rounded-[7px] border-0 bg-transparent text-[var(--muted)] outline-none transition-colors hover:bg-[var(--pill)] hover:text-[var(--fg)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]">
           <X className="size-3.5" />
           <span className="sr-only">{closeLabel}</span>
         </DialogPrimitive.Close>

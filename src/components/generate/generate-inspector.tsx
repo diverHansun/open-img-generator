@@ -6,7 +6,8 @@ import Link from 'next/link';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { ProviderMark } from '@/components/providers/provider-presentation';
 import { Input } from '@/components/ui/input';
-import { workspaceRoute } from '@/lib/routes';
+import { Switch } from '@/components/ui/switch';
+import { workspaceRoute, type GenerateMode } from '@/lib/routes';
 import type { GenerationControls, GenerationTarget } from '@/lib/web-client';
 
 import {
@@ -39,6 +40,12 @@ function qualityLabelKey(option: string) {
 
 export type GenerateInspectorProps = {
   projectId: string;
+  mode: GenerateMode;
+  hasMainImage: boolean;
+  /** Models without region control cannot run while the main image has annotations. */
+  hasAnnotations: boolean;
+  roleNote: boolean;
+  onRoleNoteChange: (value: boolean) => void;
   hasConfiguredProviders: boolean;
   models: AvailableModelTarget[];
   selectedKeys: ReadonlySet<string>;
@@ -59,6 +66,11 @@ export type GenerateInspectorProps = {
 
 export function GenerateInspector({
   projectId,
+  mode,
+  hasMainImage,
+  hasAnnotations,
+  roleNote,
+  onRoleNoteChange,
   hasConfiguredProviders,
   models,
   selectedKeys,
@@ -83,6 +95,11 @@ export function GenerateInspector({
   const qualityChoices = qualityOptions(controls.qualities);
   const qualityHintId = 'generation-quality-hint';
   const showQualityHint = SLOW_COSTLY_QUALITIES.has(quality);
+  const imageMode = mode === 'image-to-image';
+  // '' omits the ratio: the server follows the main image, else the model default.
+  const ratioChoices = imageMode ? ['', ...controls.aspectRatios] : controls.aspectRatios;
+  const ratioLabel = (ratio: string) =>
+    ratio || t(hasMainImage ? 'generate.aspectFollowMain' : 'generate.aspectAuto');
 
   return (
     <div className={styles.inspectorStack}>
@@ -90,15 +107,15 @@ export function GenerateInspector({
         <div className={styles.paramRow}>
           <span className={styles.paramLabel}>{t('generate.aspectRatio')}</span>
           <div className={styles.segs} role="group" aria-label={t('generate.aspectRatio')}>
-            {controls.aspectRatios.map((ratio) => (
+            {ratioChoices.map((ratio) => (
               <button
-                key={ratio}
+                key={ratio || 'default'}
                 type="button"
                 className={ratio === aspectRatio ? styles.segOn : styles.segOpt}
                 aria-pressed={ratio === aspectRatio}
                 onClick={() => onAspectRatioChange(ratio)}
               >
-                {ratio}
+                {ratioLabel(ratio)}
               </button>
             ))}
           </div>
@@ -167,10 +184,20 @@ export function GenerateInspector({
           </div>
         </div>
 
-        {controls.canSetSeed || controls.canSetNegativePrompt ? (
+        {controls.canSetSeed || controls.canSetNegativePrompt || imageMode ? (
           <details className={styles.advanced}>
             <summary>{t('generate.advanced')}</summary>
             <div className={styles.advancedFields}>
+              {imageMode ? (
+                <label className={styles.advRow} title={t('generate.roleNoteHint')}>
+                  <span>{t('generate.roleNote')}</span>
+                  <Switch
+                    checked={roleNote}
+                    aria-label={t('generate.roleNote')}
+                    onCheckedChange={onRoleNoteChange}
+                  />
+                </label>
+              ) : null}
               {controls.canSetSeed ? (
                 <label className={styles.advRow}>
                   <span>{t('generate.seed')}</span>
@@ -214,10 +241,14 @@ export function GenerateInspector({
             {models.map((model) => {
               const key = targetKey(model.target);
               const checked = selectedKeys.has(key);
+              // Annotations only travel with image-to-image; text-to-image models stay free.
+              const locked = imageMode && hasAnnotations && !model.regionControl;
               return (
                 <label
                   className={checked ? styles.modelRowSelected : styles.modelRow}
                   key={key}
+                  data-disabled={locked || undefined}
+                  title={locked ? t('generate.annotationUnsupportedModel') : undefined}
                 >
                   <ProviderMark
                     providerId={model.target.provider}
@@ -238,6 +269,7 @@ export function GenerateInspector({
                   <input
                     type="checkbox"
                     checked={checked}
+                    disabled={locked}
                     onChange={() => onToggleModel(key)}
                   />
                 </label>
@@ -248,9 +280,11 @@ export function GenerateInspector({
           <div className={styles.inspectorEmpty}>
             <p>
               {t(
-                hasConfiguredProviders
-                  ? 'generate.noModels'
-                  : 'generate.noProviders',
+                !hasConfiguredProviders
+                  ? 'generate.noProviders'
+                  : imageMode
+                    ? 'generate.noImageModels'
+                    : 'generate.noModels',
               )}
             </p>
             <div className={styles.textLinks}>

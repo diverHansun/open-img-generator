@@ -4,9 +4,10 @@ import * as React from 'react';
 import { ArrowLeft, Download, ImageOff } from 'lucide-react';
 
 import { FavoriteButton } from '@/components/generation/favorite-button';
+import { GenerationInputs } from '@/components/generation/generation-inputs';
 import {
   getJobErrorDiagnosticReference,
-  getJobErrorMessageKey,
+  getJobErrorMessage,
   isWaitingForProvider,
   shouldShowJobError,
 } from '@/components/generation/job-error';
@@ -37,6 +38,7 @@ import {
   type ImageView,
 } from '@/lib/web-client';
 
+import { GeneratedImageActions } from './generated-image-actions';
 import styles from './generation-detail-dialog.module.css';
 
 export type GenerationFavoriteChange = {
@@ -96,7 +98,15 @@ function patchFavorite(
   };
 }
 
-function ResultImage({ image, prompt }: { image: ImageView; prompt: string }) {
+function ResultImage({
+  image,
+  prompt,
+  onFail,
+}: {
+  image: ImageView;
+  prompt: string;
+  onFail?: () => void;
+}) {
   const { t } = useLocale();
   const [failed, setFailed] = React.useState(false);
   const accessiblePrompt = accessibleExcerpt(prompt);
@@ -118,7 +128,10 @@ function ResultImage({ image, prompt }: { image: ImageView; prompt: string }) {
       height={image.height ?? undefined}
       alt={accessiblePrompt}
       loading="lazy"
-      onError={() => setFailed(true)}
+      onError={() => {
+        setFailed(true);
+        onFail?.();
+      }}
     />
   );
 }
@@ -150,6 +163,7 @@ export function GenerationDetailDialog({
   const [cancelling, setCancelling] = React.useState(false);
   const [cancelError, setCancelError] = React.useState<string | null>(null);
   const [selectedImageId, setSelectedImageId] = React.useState<string | null>(null);
+  const [selectedImageFailed, setSelectedImageFailed] = React.useState(false);
   const [favoriteMutations, setFavoriteMutations] = React.useState<
     Record<string, FavoriteMutation>
   >({});
@@ -324,7 +338,20 @@ export function GenerationDetailDialog({
               <ArrowLeft aria-hidden="true" />
               {t('dialogs.backToDetail')}
             </Button>
-            <ResultImage image={selectedImage} prompt={view.prompt} />
+            <ResultImage
+              key={selectedImage.id}
+              image={selectedImage}
+              prompt={view.prompt}
+              onFail={() => setSelectedImageFailed(true)}
+            />
+            {selectedImageFailed || selectedImage.url === null ? null : (
+              <GeneratedImageActions
+                image={{ ...selectedImage, url: selectedImage.url }}
+                projectId={view.projectId}
+                sessionId={view.sessionId}
+                onDone={() => onOpenChange(false)}
+              />
+            )}
             <Button asChild type="button" variant="secondary" className={styles.singleDownload}>
               <a
                 href={imageDownloadUrl(selectedImage.id)}
@@ -388,6 +415,12 @@ export function GenerationDetailDialog({
               </dl>
             </section>
 
+            {view.inputs?.length ? (
+              <div className={styles.section}>
+                <GenerationInputs view={view} />
+              </div>
+            ) : null}
+
             {loadError ? (
               <div className={styles.inlineNotice} role="status">
                 <span>
@@ -422,6 +455,7 @@ export function GenerationDetailDialog({
                     ? job.error
                     : undefined;
                   const diagnosticReference = getJobErrorDiagnosticReference(visibleError);
+                  const errorMessage = visibleError ? getJobErrorMessage(visibleError) : null;
                   return (
                     <article key={job.id} className={styles.jobRow}>
                       <div className={styles.jobIdentity}>
@@ -432,14 +466,13 @@ export function GenerationDetailDialog({
                       <span className={styles.jobCount}>
                         {t('dialogs.jobImageCount', { count: imageCount })}
                       </span>
-                      {visibleError ? (
+                      {errorMessage ? (
                         <p className={styles.jobError}>
                           {t('dialogs.jobError', {
-                            message: t(getJobErrorMessageKey(
-                              visibleError.code,
-                              visibleError.diagnostic,
-                              visibleError.storageDiagnostic,
-                            )),
+                            message: t(
+                              errorMessage.key,
+                              errorMessage.values,
+                            ),
                           })}
                           {diagnosticReference ? (
                             <small>
@@ -487,6 +520,7 @@ export function GenerationDetailDialog({
                           aria-label={t('dialogs.viewImage', { index: index + 1 })}
                           onClick={() => {
                             returnImageIdRef.current = image.id;
+                            setSelectedImageFailed(false);
                             setSelectedImageId(image.id);
                           }}
                         >
