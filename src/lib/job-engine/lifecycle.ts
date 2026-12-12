@@ -41,7 +41,9 @@ import type {
 import { MAX_PROVIDER_RETRY_AFTER_MS } from '../providers/types';
 import * as storage from '../storage';
 import { serializeSafeJobError } from './job-error';
-import { parseRequestSnapshot } from './request-snapshot';
+import { parseRequestSnapshot, type QueuedRequest } from './request-snapshot';
+import { buildDispatchRequest, readQueuedRequest } from './dispatch-request';
+import { tryAcquire } from '../media-input/semaphore';
 import {
   canTransitionJobPhase,
   keepMonotonicStatus,
@@ -62,8 +64,6 @@ export type StoreImagesResult =
 // dispatch lease because Provider acceptance is no longer knowable then.
 export const POLL_LEASE_MS = 300_000;
 export const POLL_INTERVAL_MS = 5_000;
-/** @deprecated This is the successful-poll cadence, not a failure backoff. */
-export const POLL_RETRY_DELAY_MS = POLL_INTERVAL_MS;
 const MAX_RESULT_SNAPSHOT_BYTES = 128 * 1_024;
 const MAX_RESULT_URL_LENGTH = 8 * 1_024;
 const MAX_RESULT_CONTENT_TYPE_LENGTH = 256;
@@ -1330,6 +1330,19 @@ async function dispatchQueuedJob(
   job: GenerationJob,
   client: DbClient,
 ): Promise<AdvanceOutcome> {
+  const queued = readQueuedRequest(job);
+  const release = queued?.inputs?.length ? tryAcquire() : undefined;
+  if (release === null) return 'skipped';
+  try {
+    return await claimAndSubmit(job, client, queued, release);
+  } finally {
+    release?.(); // Also covers a lost claim or preparation failure.
+  }
+}
+
+async function claimAndSubmit(
+  job: GenerationJob, client: DbClient, queued: QueuedRequest | null, release?: () => void,
+): Promise<AdvanceOutcome> {
   const now = new Date();
   const claimedUntil = new Date(now.getTime() + POLL_LEASE_MS).toISOString();
   if (
@@ -1345,13 +1358,7 @@ async function dispatchQueuedJob(
   const claimed = getGenerationJob(job.id, client);
   if (!claimed) return 'skipped';
 
-  let request;
-  try {
-    request = parseRequestSnapshot(
-      claimed.requestSnapshot,
-      claimed.requestSnapshotVersion,
-    );
-  } catch {
+  if (!queued) {
     return applyTerminalFailure(
       claimed,
       jobDiagnostic(
@@ -1378,12 +1385,24 @@ async function dispatchQueuedJob(
       : 'skipped';
   }
 
+  const prepared = await buildDispatchRequest(claimed, queued, client);
+  if (!prepared.ok) {
+    const code = { unavailable: 'INPUT_IMAGE_UNAVAILABLE', invalid: 'INPUT_IMAGE_INVALID',
+      transient: 'STORAGE_ERROR', unsupported: 'INVALID_REQUEST', annotation_invalid: 'ANNOTATION_INVALID' } as const;
+    const error = serializeSafeJobError(code[prepared.fail], prepared.fail === 'transient',
+      'INTERNAL_ERROR', undefined, undefined, {
+        inputNumber: prepared.inputNumber, annotationNumber: prepared.annotationNumber, legacyReference: !!queued.referenceImages?.length,
+      });
+    if (prepared.fail === 'transient') return scheduleRetryOrFinish(claimed, 'submit', error, client, claimedUntil);
+    return applyTerminalFailure(claimed, error, client, claimedUntil, 'dispatching') ? 'failed' : 'skipped';
+  }
+
   let result: SubmitResult | null;
   try {
     // Cancellation can commit after the dispatch lease is claimed but before
     // the external call begins. Recheck immediately before the billable call.
     result = isCurrentDispatchLease(claimed.id, claimedUntil, client)
-      ? await provider.submit(request, claimed.model)
+      ? await provider.submit(prepared.request, claimed.model)
       : null;
   } catch {
     // Once the task started, a local throw cannot prove that the provider did
@@ -1392,6 +1411,8 @@ async function dispatchQueuedJob(
     return applyDispatchOutcomeUnknown(claimed, client, claimedUntil)
       ? 'unknown'
       : 'skipped';
+  } finally {
+    release?.(); // Free the slot before local result storage.
   }
 
   if (result === null) {

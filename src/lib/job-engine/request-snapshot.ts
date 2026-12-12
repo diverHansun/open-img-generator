@@ -1,6 +1,17 @@
-import type { NormalizedRequest, ProviderMode } from '../providers';
+import type { NormalizedRequest, ProviderMode, RegionControlKind } from '../providers';
 
-export const REQUEST_SNAPSHOT_VERSION = 1;
+import type { GenerationInput } from './types';
+import { parseInputReferences } from './input-references';
+
+export type QueuedRequest = Omit<NormalizedRequest, 'inputImages' | 'regionControlData'> & {
+  regionControlKind?: RegionControlKind;
+  inputs?: GenerationInput[];
+  /** Read only from legacy v1 snapshots, including paid tasks awaiting recovery. */
+  referenceImages?: string[];
+};
+
+export const REQUEST_SNAPSHOT_VERSION = 2;
+export const ANNOTATED_SNAPSHOT_VERSION = 3;
 export const MAX_REQUEST_SNAPSHOT_BYTES = 128 * 1_024;
 
 const MAX_SNAPSHOT_DEPTH = 8;
@@ -16,7 +27,7 @@ type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
-const SNAPSHOT_FIELDS = new Set<keyof NormalizedRequest>([
+const SNAPSHOT_FIELDS = new Set<string>([
   'prompt',
   'mode',
   'width',
@@ -26,7 +37,6 @@ const SNAPSHOT_FIELDS = new Set<keyof NormalizedRequest>([
   'negativePrompt',
   'seed',
   'quality',
-  'referenceImages',
   'providerOptions',
 ]);
 
@@ -114,16 +124,21 @@ function optionalMode(value: unknown): ProviderMode | undefined {
   return value;
 }
 
-function normalizeRequest(value: unknown): NormalizedRequest {
+function normalizeRequest(value: unknown, version: 1 | 2 | 3): QueuedRequest {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw snapshotError();
   const record = value as Record<string, unknown>;
-  if (Object.keys(record).some((key) => !SNAPSHOT_FIELDS.has(key as keyof NormalizedRequest))) {
+  if (Object.keys(record).some((key) => !SNAPSHOT_FIELDS.has(key) &&
+      !(version === 3 && key === 'regionControlKind') && key !== (version === 1 ? 'referenceImages' : 'inputs'))) {
     throw snapshotError();
   }
   if (typeof record.prompt !== 'string' || record.prompt.length === 0) throw snapshotError();
-  const request: NormalizedRequest = { prompt: optionalString(record.prompt)! };
+  const request: QueuedRequest = { prompt: optionalString(record.prompt)! };
   const mode = optionalMode(record.mode);
   if (mode !== undefined) request.mode = mode;
+  if (version === 3) {
+    if (record.regionControlKind !== 'markup' || mode !== 'image-to-image') throw snapshotError();
+    request.regionControlKind = record.regionControlKind;
+  }
   const width = optionalPositiveInteger(record.width);
   const height = optionalPositiveInteger(record.height);
   if ((width === undefined) !== (height === undefined)) throw snapshotError();
@@ -139,6 +154,11 @@ function normalizeRequest(value: unknown): NormalizedRequest {
   if (seed !== undefined) request.seed = seed;
   const quality = optionalString(record.quality);
   if (quality !== undefined) request.quality = quality;
+  if (record.inputs !== undefined) {
+    request.inputs = parseInputReferences(record.inputs);
+    if (request.inputs.length && request.mode !== 'image-to-image') throw snapshotError();
+  }
+  if (version >= 2 && request.mode === 'image-to-image' && !request.inputs?.length) throw snapshotError();
   if (record.referenceImages !== undefined) {
     if (
       !Array.isArray(record.referenceImages) ||
@@ -163,26 +183,31 @@ function normalizeRequest(value: unknown): NormalizedRequest {
 }
 
 /** Creates the exact validated input that can later be sent to one provider. */
-export function createRequestSnapshot(request: NormalizedRequest): string {
-  const normalized = normalizeRequest(request);
+export function createRequestSnapshot(request: Omit<QueuedRequest, 'referenceImages'>, version: 2 | 3 = REQUEST_SNAPSHOT_VERSION): string {
+  const normalized = normalizeRequest(request, version);
   return serializeBounded(
     jsonClone(normalized, { depth: 0, keys: 0, seen: new WeakSet() }),
   );
 }
 
-/** Restores only current-format snapshots; unknown versions must never dispatch. */
+const snapshotParsers = new Map<number, (value: unknown) => QueuedRequest>([
+  [1, value => normalizeRequest(value, 1)],
+  [2, value => normalizeRequest(value, 2)],
+  [3, value => normalizeRequest(value, 3)],
+]);
 export function parseRequestSnapshot(
   serialized: string | null,
   version: number | null,
-): NormalizedRequest {
-  if (version !== REQUEST_SNAPSHOT_VERSION || typeof serialized !== 'string') {
+): QueuedRequest {
+  const parse = snapshotParsers.get(version ?? 0);
+  if (!parse || typeof serialized !== 'string') {
     throw snapshotError();
   }
   if (new TextEncoder().encode(serialized).byteLength > MAX_REQUEST_SNAPSHOT_BYTES) {
     throw snapshotError();
   }
   try {
-    return normalizeRequest(JSON.parse(serialized));
+    return parse(JSON.parse(serialized));
   } catch {
     throw snapshotError();
   }

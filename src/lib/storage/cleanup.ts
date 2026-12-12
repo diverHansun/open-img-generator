@@ -5,8 +5,11 @@ import {
   listGenerationJobResultSnapshots,
   listKnownRemoteExpiryCandidates,
   listRetentionCandidates,
-  listStoragePaths,
-  listVideoStoragePaths,
+  listReferencedStoragePaths,
+  listUnusedUploads,
+  deleteUnusedUpload,
+  listExpiredUploads,
+  expireUpload,
   markImageExpiredIfUnfavorited,
   markRemoteImageExpired,
   type DbClient,
@@ -33,6 +36,7 @@ export type CleanupOptions = {
 export type CleanupResult = {
   retainedFavorites: number;
   expiredImages: number;
+  expiredUploads: number;
   deletedFiles: number;
   deletedOrphans: number;
   failures: number;
@@ -88,6 +92,7 @@ export function cleanupStoredImages(options: CleanupOptions = {}): CleanupResult
         )
       : 0,
     expiredImages: 0,
+    expiredUploads: 0,
     deletedFiles: 0,
     deletedOrphans: 0,
     failures: 0,
@@ -109,65 +114,67 @@ export function cleanupStoredImages(options: CleanupOptions = {}): CleanupResult
     logSafeEvent({ event: 'storage.cleanup_skipped', runId, reason: 'locked' });
     return result;
   }
-  const referenced = new Set([
-    ...listStoragePaths(client),
-    ...listVideoStoragePaths(client),
-  ].map(toPortableStoragePath));
-  logSafeEvent({
-    event: 'storage.cleanup_started',
-    runId,
-    referencedFiles: referenced.size,
-  });
   try {
-    for (const image of listKnownRemoteExpiryCandidates(new Date(now).toISOString(), client)) {
+    const referenced = new Set(listReferencedStoragePaths(client).map(toPortableStoragePath));
+    logSafeEvent({ event: 'storage.cleanup_started', runId, referencedFiles: referenced.size });
+    const unusedCutoff = new Date(now - 86_400_000).toISOString();
+    const retentionCutoff = new Date(now - retentionDays * 86_400_000).toISOString();
+    const nowIso = new Date(now).toISOString();
+    function removeExpiredFile(id: string, storagePath: string | null) {
+      if (!storagePath || options.dryRun) return;
+      try {
+        removeStoredFile(storagePath);
+        result.deletedFiles += 1;
+        logSafeEvent({
+          event: 'storage.file_removed', runId, mediaKind: 'image', entityId: id,
+          reason: 'retention', pathHash: storagePathHash(storagePath),
+        });
+      } catch {
+        if (!fs.existsSync(path.resolve(root, storagePath))) {
+          result.deletedFiles += 1;
+        } else {
+          result.failures += 1;
+          logSafeEvent({ event: 'storage.file_remove_failed', runId, entityId: id, code: 'REMOVE_FAILED' });
+        }
+      }
+    }
+    for (const upload of listUnusedUploads(unusedCutoff, client)) {
+      if (options.dryRun || deleteUnusedUpload(upload.id, client)) {
+        result.expiredUploads += 1;
+        removeExpiredFile(upload.id, upload.storagePath);
+      }
+    }
+    if (retentionDays > 0) {
+      for (const upload of listExpiredUploads(retentionCutoff, client)) {
+        if (options.dryRun || expireUpload(upload.id, retentionCutoff, nowIso, client)) {
+          result.expiredUploads += 1;
+          removeExpiredFile(upload.id, upload.storagePath);
+        }
+      }
+    }
+    for (const image of listKnownRemoteExpiryCandidates(nowIso, client)) {
       if (options.dryRun) {
         result.expiredImages += 1;
         continue;
       }
-      if (markRemoteImageExpired(image.id, new Date(now).toISOString(), client)) {
+      if (markRemoteImageExpired(image.id, nowIso, client)) {
         result.expiredImages += 1;
       }
     }
     if (retentionDays > 0) {
-      for (const image of listRetentionCandidates(
-        new Date(now - retentionDays * 86_400_000).toISOString(),
-        client,
-      )) {
+      for (const image of listRetentionCandidates(retentionCutoff, client)) {
         if (options.dryRun) {
           result.expiredImages += 1;
           continue;
         }
         const removed = markImageExpiredIfUnfavorited(
           image.id,
-          new Date(now).toISOString(),
+          nowIso,
           client,
         );
-        if (!removed) continue;
-        result.expiredImages += 1;
-        if (!removed.storagePath) continue;
-        try {
-          removeStoredFile(removed.storagePath);
-          result.deletedFiles += 1;
-          logSafeEvent({
-            event: 'storage.file_removed',
-            runId,
-            mediaKind: 'image',
-            entityId: image.id,
-            reason: 'retention',
-            pathHash: storagePathHash(removed.storagePath),
-          });
-        } catch {
-          if (!fs.existsSync(path.resolve(root, removed.storagePath))) {
-            result.deletedFiles += 1;
-          } else {
-            result.failures += 1;
-            logSafeEvent({
-              event: 'storage.file_remove_failed',
-              runId,
-              entityId: image.id,
-              code: 'REMOVE_FAILED',
-            });
-          }
+        if (removed) {
+          result.expiredImages += 1;
+          removeExpiredFile(image.id, removed.storagePath);
         }
       }
     }
@@ -222,6 +229,7 @@ export function cleanupStoredImages(options: CleanupOptions = {}): CleanupResult
       event: 'storage.cleanup_completed',
       runId,
       expiredImages: result.expiredImages,
+      expiredUploads: result.expiredUploads,
       deletedFiles: result.deletedFiles,
       deletedOrphans: result.deletedOrphans,
       failures: result.failures,

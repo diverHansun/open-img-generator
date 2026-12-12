@@ -42,7 +42,7 @@ export type SafeEventInput =
   | { event: 'storage.ownership_claimed'; ownerHashPrefix: string; adoptedFiles: number }
   | { event: 'storage.ownership_refused'; expectedOwnerHashPrefix: string; actualOwnerHashPrefix: string; reason: 'mismatch' | 'invalid_marker' | 'unsafe_adoption' }
   | { event: 'storage.cleanup_started'; runId: string; referencedFiles: number }
-  | { event: 'storage.cleanup_completed'; runId: string; expiredImages: number; deletedFiles: number; deletedOrphans: number; failures: number }
+  | { event: 'storage.cleanup_completed'; runId: string; expiredImages: number; expiredUploads: number; deletedFiles: number; deletedOrphans: number; failures: number }
   | { event: 'storage.cleanup_skipped'; runId: string; reason: 'ownership' | 'locked' }
   | { event: 'storage.file_removed'; runId: string; mediaKind: 'image' | 'video' | 'staging' | 'orphan'; entityId: string; reason: 'retention' | 'orphan'; pathHash: string }
   | { event: 'storage.file_remove_failed'; runId: string; entityId: string; code: 'REMOVE_FAILED' }

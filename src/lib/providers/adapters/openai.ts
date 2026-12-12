@@ -1,3 +1,4 @@
+import { toDataUrl } from '../protocols/input-images';
 import type {
   ImageProvider,
   NormalizedRequest,
@@ -16,7 +17,7 @@ import {
 } from '../protocols/openai-images';
 import { mapSyncProviderError } from '../protocols/sync-errors';
 
-const API_URL = 'https://api.openai.com/v1/images/generations';
+const IMAGES_URL = 'https://api.openai.com/v1/images';
 
 function resolveSize(req: NormalizedRequest, profile: OpenAiImageProfile): string {
   if (req.aspectRatio && profile.aspectRatioSizes[req.aspectRatio]) {
@@ -36,6 +37,10 @@ function buildRequestBody(
     n: req.count ?? 1,
     size: resolveSize(req, profile),
   };
+  if (req.inputImages?.length) {
+    body.images = req.inputImages.map(image => ({ image_url: toDataUrl(image) }));
+    if (req.regionControlData?.kind === 'markup') body.markup = { image_url: toDataUrl(req.regionControlData.layer) };
+  }
   if (req.quality) body.quality = req.quality;
   applyImagesProviderOptions(body, req.providerOptions, profile.allowedProviderOptions);
   return body;
@@ -57,7 +62,7 @@ export class OpenAiProvider implements ImageProvider {
 
     try {
       const data = await postJsonWithInlineImageResponse(
-        API_URL,
+        `${IMAGES_URL}/${req.inputImages?.length ? 'edits' : 'generations'}`,
         buildRequestBody(req, model, spec.profile),
         this.authHeaders(),
         { timeoutMs: resolveSyncImageGenerationTimeoutMs() },
@@ -78,7 +83,7 @@ export class OpenAiProvider implements ImageProvider {
         error: mapSyncProviderError(this.id, err, {
           readEnvelope: (body) => {
             const envelope = readOpenAiErrorEnvelope(body);
-            return { message: envelope.message, providerCode: envelope.code };
+            return { message: envelope.message, providerCode: envelope.code ?? envelope.type };
           },
           requestIdHeaders: ['x-request-id'],
         }),

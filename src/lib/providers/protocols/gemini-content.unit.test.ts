@@ -1,3 +1,4 @@
+import { googleModelSpecs } from '../capabilities/google';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -85,4 +86,14 @@ describe('readGeminiBlockReason', () => {
   it('ignores normal completions', () => {
     expect(readGeminiBlockReason({ candidates: [{ finishReason: 'STOP' }] })).toBeUndefined();
   });
+});
+
+it('reserves enough room within 20 MB for 14 inline part headers and a fully escaped snapshot prompt', () => {
+  const budget = googleModelSpecs.get('gemini-3-pro-image')!.imageInputLimits!;
+  expect(budget.encoding).toBe('base64');
+  const body = buildGeminiImageRequestBody({
+    prompt: '\u0000'.repeat(32 * 1024), aspectRatio: '21:9', imageSize: '4K',
+    inputImages: Array(14).fill({ contentType: 'image/webp', bytes: Buffer.alloc(0), width: 32, height: 32 }),
+  });
+  expect(budget.maxTotalBytes! + Buffer.byteLength(JSON.stringify(body))).toBeLessThanOrEqual(20_000_000);
 });

@@ -413,6 +413,7 @@ describe('GET /api/generations/:id', () => {
 
   it('returns generation view', async () => {
     vi.mocked(jobEngine.getGeneration).mockResolvedValue({
+      inputs: [],
       id: 'gen-1',
       sessionId: 'session-1',
       projectId: 'project-1',
@@ -519,6 +520,7 @@ describe('POST /api/generations/:id/cancel', () => {
 
   it('returns the same favorite-aware image shape as generation detail', async () => {
     vi.mocked(jobEngine.cancelGeneration).mockResolvedValue({
+      inputs: [],
       id: 'gen-1',
       sessionId: 'session-1',
       projectId: 'project-1',

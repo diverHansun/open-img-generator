@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import { rebuild } from '@electron/rebuild';
@@ -9,6 +11,42 @@ const electronVersion = '43.2.0';
 function copyDirectoryIfPresent(source, destination) {
   if (!fs.existsSync(source)) return;
   fs.cpSync(source, destination, { recursive: true });
+}
+
+function prepareSharp(runtimeModules, arch) {
+  const installed = path.join(projectRoot, 'node_modules');
+  const manifest = JSON.parse(fs.readFileSync(path.join(installed, 'sharp/package.json'), 'utf8'));
+  const nativePackages = [`@img/sharp-darwin-${arch}`, `@img/sharp-libvips-darwin-${arch}`];
+
+  // Replace Next's partial trace with the locked JS packages, including @img/colour.
+  fs.rmSync(path.join(runtimeModules, '@img'), { recursive: true, force: true });
+  for (const name of ['sharp', ...Object.keys(manifest.dependencies)]) {
+    fs.cpSync(path.join(installed, name), path.join(runtimeModules, name), { recursive: true });
+  }
+
+  let temporary;
+  try {
+    let source = installed;
+    if (arch !== process.arch || process.platform !== 'darwin') {
+      temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'sharp-darwin-'));
+      // npm applies --cpu to optional binaries. Copy both below to fail if
+      // npm skipped either package.
+      const optionalDependencies = Object.fromEntries(
+        nativePackages.map(name => [name, manifest.optionalDependencies[name]]),
+      );
+      fs.writeFileSync(path.join(temporary, 'package.json'), JSON.stringify({ private: true, optionalDependencies }));
+      execFileSync('npm', [
+        'install', '--prefix', temporary, '--os=darwin', `--cpu=${arch}`,
+        '--include=optional', '--ignore-scripts', '--no-package-lock', '--no-audit', '--no-fund',
+      ], { cwd: temporary, stdio: 'inherit' });
+      source = path.join(temporary, 'node_modules');
+    }
+    for (const name of nativePackages) {
+      fs.cpSync(path.join(source, name), path.join(runtimeModules, name), { recursive: true });
+    }
+  } finally {
+    if (temporary) fs.rmSync(temporary, { recursive: true, force: true });
+  }
 }
 
 export async function prepareDesktopRuntime(arch) {
@@ -76,6 +114,7 @@ export async function prepareDesktopRuntime(arch) {
     onlyModules: ['better-sqlite3'],
     force: true,
   });
+  prepareSharp(path.join(runtimeDirectory, 'node_modules'), arch);
   fs.renameSync(
     path.join(runtimeDirectory, 'node_modules'),
     path.join(runtimeDirectory, 'runtime-modules'),

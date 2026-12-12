@@ -431,6 +431,7 @@ describe('db:migrate', () => {
           'generation_jobs.attempt_count',
           'generation_jobs.retry_started_at',
           'generations.media_kind',
+          'generation_jobs.sent_prompt',
         ],
         deletedOrphanGenerations: 0,
         generations: 1,
@@ -487,6 +488,65 @@ describe('db:migrate', () => {
     } finally {
       removeSqliteFiles(file);
     }
+  });
+
+  it.each([6, 7])('MIG-1 upgrades a populated v%i database to v8 and matches a fresh install', (fromVersion) => {
+    const root = path.resolve(__dirname, '../..');
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'upgrade-to-v8-'));
+    const file = path.join(directory, 'upgrade.db');
+    const freshFile = path.join(directory, 'new.db');
+    try {
+      const previous = new Database(file);
+      initializeTestSchema(previous);
+      previous.exec('DROP TABLE generation_annotations');
+      if (fromVersion === 6) previous.exec(`
+        DROP TABLE generation_inputs;
+        DROP TABLE uploads;
+        ALTER TABLE generation_jobs DROP COLUMN sent_prompt;
+      `);
+      previous.exec(`
+        PRAGMA user_version = ${fromVersion};
+        INSERT INTO generations(id,session_id,prompt,status,created_at,updated_at)
+          VALUES ('g','default-session','preserved','completed','now','now');
+        INSERT INTO generation_jobs(id,generation_id,provider,model,status,created_at,updated_at)
+          VALUES ('j','g','fal','model','completed','now','now');
+        INSERT INTO images(id,generation_job_id,"index",storage_path,content_type,created_at)
+          VALUES ('i','j',0,'old.png','image/png','now');
+      `);
+      const tables = ['projects', 'sessions', 'generations', 'generation_jobs', 'images'];
+      if (fromVersion === 7) {
+        previous.exec("INSERT INTO generation_inputs VALUES ('g',1,'main','generated','i',NULL)");
+        tables.push('generation_inputs');
+      }
+      const oldRows = tables.map(table => previous.prepare(`SELECT * FROM ${table}`).get() as object);
+      previous.close();
+      expect(runMigration(root, file)).toMatchObject({ fromVersion, toVersion: 8, addedColumns: fromVersion === 6 ? ['generation_jobs.sent_prompt'] : [] });
+      expect(runMigration(root, file)).toMatchObject({ fromVersion: 8, toVersion: 8, addedColumns: [] });
+      expect(runMigration(root, freshFile)).toMatchObject({ fromVersion: 0, toVersion: 8 });
+      const upgraded = new Database(file);
+      const fresh = new Database(freshFile);
+      try {
+        for (const [index, table] of tables.entries()) {
+          expect(upgraded.prepare(`SELECT * FROM ${table}`).all()).toEqual([expect.objectContaining(oldRows[index])]);
+        }
+        expect(upgraded.prepare('SELECT sent_prompt FROM generation_jobs').get()).toEqual({ sent_prompt: null });
+        for (const db of [upgraded, fresh]) {
+          db.pragma('foreign_keys = ON');
+          expect(inspectDatabaseCompatibility(drizzle(db, { schema })).ready).toBe(true);
+          expect(db.pragma('foreign_key_list(generation_annotations)')).toEqual([
+            expect.objectContaining({ from: 'generation_id', table: 'generations', to: 'id', on_delete: 'CASCADE' }),
+          ]);
+        }
+        expect(upgraded.pragma('table_info(generation_jobs)')).toEqual(fresh.pragma('table_info(generation_jobs)'));
+        const ddl = "SELECT sql FROM sqlite_master WHERE tbl_name IN ('uploads','generation_inputs','generation_annotations') ORDER BY name";
+        const schemaSql = (database: Database.Database) =>
+          database.prepare<[], { sql: string | null }>(ddl).all().map(row => row.sql?.replace(/\s+/g, ' '));
+        expect(schemaSql(upgraded)).toEqual(schemaSql(fresh));
+      } finally {
+        upgraded.close();
+        fresh.close();
+      }
+    } finally { fs.rmSync(directory, { recursive: true, force: true }); }
   });
 
   it('upgrades a version 1 database additively and preserves existing rows', () => {

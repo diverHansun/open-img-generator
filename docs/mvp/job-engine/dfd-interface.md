@@ -41,46 +41,14 @@ API 层: POST /api/generations
   → job-engine.submitGeneration(params)
 
   orchestrator（本步骤不调用 Provider）:
-    1. validator.validate(params)
-       → targets 非空；每个 (provider, model) 唯一
-       → 对每个 target:
-            registry.getById(provider) 启用
-            capabilities(model) 存在
-            mode ∈ modes
-            count ≤ maxCount；若 protocol=sync 且 count>1 → 400
-            若提交了 aspectRatio: 必须 ∈ supportedAspectRatios
-            若提交了 width/height: 两者同有；由 adapter/校验规则处理（见 constraints）
-            若 negativePrompt 有值且 !supportsNegativePrompt → 400
-            seed: 不在校验阶段因「某 target 不支持」而整单 400；构造 NormalizedRequest 时对不支持的 target 省略 seed
-       → sessionId **必填**: 缺失或 !sessionExists → 400
-       → 任一 target 失败 → 整单 ValidationError，不写库
-
-    2. prompt.process(prompt) → processedPrompt
-
-    3. 每个 target 构造 capability 裁剪后的 NormalizedRequest：
-         normalized = {
-           prompt: processedPrompt,
-           mode, width, height, aspectRatio, count,
-           negativePrompt,
-           seed: caps.supportsSeed ? seed : undefined,
-           referenceImages,
-           providerOptions
-         }
-         → createRequestSnapshot(normalized, version=1)
-         → 只允许白名单 JSON、深度/键数/字符串/总字节上限；不得含 session、credential、Provider 原始对象
-
-    4. db.transaction(IMMEDIATE, () => {
-         按 clientRequestId + canonical request hash 去重
-         createGeneration({ sessionId, prompt: processedPrompt, status: "pending",
-                            clientRequestId, requestHash })
-         for target in targets:
-           createGenerationJob({ generationId, provider, model, status: "pending",
-                                 phase: "queued", requestSnapshot, requestSnapshotVersion: 1,
-                                 nextPollAt: now })
-         touchSession(sessionId)
-       })
-
-       同一 clientRequestId + 同一 hash → 返回既有 generation（replayed）；同 key 异 hash → 409。
+    1. 按原始请求哈希与 clientRequestId 查重；同 key 同哈希立即重放，异哈希返回 409。
+    2. 解析输入引用与项目归属。已生成主图缺宽高时，在事务外异步读取元数据。
+    3. validate 检查 session、输入角色/编号、模型能力与出图张数；每个目标独立选比例。
+       主图优先，其余按编号排序。有标注时检查主图和全部目标的 regionControl 能力。
+       composeSentPrompt 将可选角色说明、主 prompt 和可选标注说明用空行连接。
+    4. 在 IMMEDIATE 事务内再次查重，复核每张图的归属和可用性，写入 generation、
+       queued jobs、快照、generation_inputs 和可选的 generation_annotations，并更新 Session。失败时整单回滚。
+       generations.prompt 保留原文；图生图 jobs.sent_prompt 保留实际发送文本。
 
   → 返回 { generationId, status: "pending", replayed }
   → API 在 commit 后启动默认 worker（不 await）
@@ -98,7 +66,7 @@ API 层: POST /api/generations
 | 同 key、不同 payload | 409 `IDEMPOTENCY_KEY_REUSED` |
 | 后续 worker/详情推进 | 公开状态按 job 结果变为 `running` / 终态；部分成功仍可聚合为 `completed` |
 
-校验失败（步骤 1）→ 400，**不创建** generation。
+提交校验失败→ 400，**不创建** generation。
 
 ### 2.2 Phase/lease 推进与详情读取（worker + GET /api/generations/:id）
 
@@ -108,7 +76,8 @@ API 层: POST /api/generations
      → 仅 phase ∈ {queued, dispatching, polling, storing, cancelling}
        且 due、lease 已过期/为空的 job
   2. 对每个 job 调用同一个 lifecycle.advance(job)
-     queued      → claim dispatch lease → 从 versioned request snapshot 恢复 → provider.submit
+     queued      → 解析快照 → 有 inputs 时先 tryAcquire → claim dispatch lease
+                 → dispatch-request 准备输入图，有标注时编译 markup → 复查 lease → provider.submit → 释放名额
      dispatching → lease 过期但无 durable result → outcome_unknown（不盲目 replay）
      polling     → claim lease → provider.poll；typed retryable failure 写 retry state + next due，非 retryable/预算耗尽才 terminal
      storing     → claim lease → 每次处理一张 result snapshot 中尚未落库的图片
@@ -117,11 +86,15 @@ API 层: POST /api/generations
 
 详情 GET:
   1. getGeneration 先读取 generation/jobs/images（无则 404）
-  2. 可对其 jobs 调用同一个 advance，但 claim 条件仍要求 due 且无有效 lease
+  2. 跳过 inputs 非空的 queued job；其余 job 仅在 due 且无有效 lease 时辅助推进
   3. 重新读取并返回 GenerationView
 ```
 
 worker 默认启用；只有 `JOB_WORKER_ENABLED=false` 才关闭。关闭时详情 GET 是恢复辅助入口，**不是**绕过 `next_poll_at` 或有效 lease 的强制 poll。已全部终态的 generation 不触发外部工作。
+
+v3 派发先核对模型能力，再按每个目标的最终主图尺寸（已摆正、缩放）生成透明 RGBA PNG。标注读取和图层编译与输入图准备共用名额和 120 秒期限。标注缺失或损坏时返回 `ANNOTATION_INVALID`，可附正整数 `annotationNumber`。模型撤销能力返回 `INVALID_REQUEST`，v3 快照缺失或带非法 `regionControlKind` 返回 `INTERNAL_ERROR`。这些情况均在调用服务商之前终止，数据库忙则按提交预算重试。
+
+`dispatch-request.ts` 用模型的私有限制准备输入。进程级并发默认 4，满额即跳过，任务保持 queued。准备超时（120 秒）或临时 I/O 错误使用提交重试，文件不可用或解码失败分别返回 `INPUT_IMAGE_UNAVAILABLE`、`INPUT_IMAGE_INVALID`，附正整数 `inputNumber`。这些失败发生在调用服务商之前。若进程已取得派发租约并在准备中崩溃，恢复时无法判断是否已发出请求，租约过期仍进入 `outcome_unknown`，避免重复计费。
 
 **D2 retry 规则**：poll 仅在 `ProviderError.retryable === true` 或调用抛错时重排，最多 6 次外部 poll/10 分钟；remote cancel 同理，最多 3 次/30 秒。`attempt_count`、`retry_started_at`、error 与 `next_poll_at` 在同一 lease CAS 写入，因此新进程继续同一预算；成功 pending/running、进入 storing、终态及本地取消会清空 retry state。submit 永不走此路径。
 
@@ -202,30 +175,34 @@ SubmitGenerationParams {
   seed?: number                  // 可选。构造每 target 的 NormalizedRequest 时：
                                  //   所有 targets supportsSeed → 传入 seed；否则整单校验失败。
                                  // web-ui：仅全部选中模型 supportsSeed 才展示 seed 控件。
-  referenceImages?: string[]     // image-to-image 至少一张；按 adapter 限制裁剪/翻译
+  inputs?: { number: number, role: "main" | "reference", source: "uploaded" | "generated", id: string }[]
+  annotations?: AnnotationSet      // 非空时仅限有主图且所有目标支持区域控制的图生图请求
+  roleNote?: boolean             // 默认 true
   providerOptions?: Record<string, unknown>
 }
 ```
 
 **Breaking change**: 移除顶层单字段 `provider` / `model`；改由 `targets[]` 表达。单模型请求为 `targets: [{ provider, model }]`。
 
-**持久化边界**: 不是持久化原始 API body。admission 为每个 target 保存 capability 裁剪后的、版本化 `NormalizedRequest` snapshot（含相应的尺寸/count/seed/referenceImages 等白名单字段），仅供重启后安全恢复 dispatch；API/UI 不返回 snapshot，job 终态时清理。`provider`/`model` 仍分别写在 job 行；credential、session、Provider 原始对象和 raw Base64/data URL 不得进入 snapshot。
+**持久化边界**: 不是持久化原始 API body。admission 为每个 target 保存 capability 裁剪后的 `QueuedRequest` 快照（含发送文本、尺寸、count、seed 与有序输入引用），仅供重启后安全恢复 dispatch。有标注时写 v3，并保存 `regionControlKind: "markup"`，其余新任务写 v2。API/UI 不返回 snapshot，job 终态时清理。`provider`/`model` 仍分别写在 job 行；credential、session、Provider 原始对象和 raw Base64/data URL 不得进入 snapshot。
 
 ### 3.2 getGeneration(id)
 
 | 属性 | 值 |
 |------|-----|
 | 输出 | `GenerationView` |
-| 失败 | NotFoundError |
+| 失败 | 找不到生成返回 404；存量标注损坏返回 500 INTERNAL_ERROR |
 
 ```
 GenerationView {
   id, sessionId, projectId, prompt, status, createdAt, updatedAt,
+  inputs: GenerationInputView[], // 按 number 排序；已移除时 url 为 null
+  annotations?: AnnotationSet,  // 规范化后的集合，无标注时省略
   jobs: JobView[],      // 长度 = targets 数
   images: ImageView[]   // 跨 job 扁平列表；用 jobId 归属
 }
 
-JobView { id, provider, model, status, error?, waitingForProvider?, nextAttemptAt? }
+JobView { id, provider, model, status, sentPrompt?, error?, waitingForProvider?, nextAttemptAt? }
 ImageView { id, jobId, index, url, width, height, favorited }
 ```
 

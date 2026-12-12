@@ -1,9 +1,13 @@
+import { hasCompleteImageContainer, imageContentTypeFromMagic } from './image-container';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import {
+  FieldValidationError,
   NotFoundError,
+  PayloadTooLargeError,
+  UnsupportedMediaTypeError,
   StorageError,
   type StorageDiagnostic,
 } from '../errors';
@@ -179,33 +183,6 @@ function parseInlineImageDataUrl(dataUrl: string): {
   return { contentType, encoded };
 }
 
-function imageContentTypeFromMagic(bytes: BytePrefix): string | null {
-  if (
-    bytes.length >= 8 &&
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47 &&
-    bytes[4] === 0x0d &&
-    bytes[5] === 0x0a &&
-    bytes[6] === 0x1a &&
-    bytes[7] === 0x0a
-  ) {
-    return 'image/png';
-  }
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return 'image/jpeg';
-  }
-  if (
-    bytes.length >= 12 &&
-    String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
-    String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP'
-  ) {
-    return 'image/webp';
-  }
-  return null;
-}
-
 function assertImageMagic(contentType: string, prefix: BytePrefix): void {
   if (imageContentTypeFromMagic(prefix) !== contentType) {
     throw new StorageError('Image content type does not match its binary signature');
@@ -298,6 +275,10 @@ function parseRetryAfterMs(response: Response): number | undefined {
   }
 }
 
+class BodyTooLargeError extends StorageError {}
+class InvalidBodyError extends StorageError {}
+class EmptyBodyError extends InvalidBodyError {}
+
 async function writeResponseToTemporary(
   response: Response,
   temporaryPath: string,
@@ -306,10 +287,15 @@ async function writeResponseToTemporary(
   const declaredLength = declaredBodyLength(response);
   if (declaredLength !== null && declaredLength > maxBytes) {
     await cancelResponseBody(response);
-    throw new StorageError('Image exceeds the maximum allowed size');
+    throw new BodyTooLargeError('Image exceeds the maximum allowed size');
   }
   const body = response.body;
-  if (!body) throw new StorageError('Image response has no body');
+  if (!body) {
+    if (declaredLength !== null && declaredLength > 0) {
+      throw new InvalidBodyError('Image response has no body');
+    }
+    throw new EmptyBodyError('Image response has no body');
+  }
 
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let file: number | null = null;
@@ -324,7 +310,7 @@ async function writeResponseToTemporary(
       try {
         read = await reader.read();
       } catch (err) {
-        throw new StorageError('Remote image response could not be read', {
+        throw new InvalidBodyError('Remote image response could not be read', {
           cause: err,
           retryable: true,
         });
@@ -333,17 +319,17 @@ async function writeResponseToTemporary(
       if (done) break;
       sizeBytes += value.byteLength;
       if (sizeBytes > maxBytes) {
-        throw new StorageError('Image exceeds the maximum allowed size');
+        throw new BodyTooLargeError('Image exceeds the maximum allowed size');
       }
       try {
-        fs.writeSync(file, value);
+        fs.writeFileSync(file, value);
       } catch (err) {
         throw new StorageError('Failed to write remote image data', { cause: err });
       }
       prefix = appendPrefix(prefix, value);
     }
     if (declaredLength !== null && sizeBytes !== declaredLength) {
-      throw new StorageError('Image response ended before its advertised length', {
+      throw new InvalidBodyError('Image response ended before its advertised length', {
         retryable: true,
       });
     }
@@ -363,7 +349,7 @@ async function writeResponseToTemporary(
     if (file !== null) fs.closeSync(file);
     reader?.releaseLock();
   }
-  if (sizeBytes === 0) throw new StorageError('Image response is empty');
+  if (sizeBytes === 0) throw new EmptyBodyError('Image response is empty');
   return { sizeBytes, prefix };
 }
 
@@ -382,6 +368,7 @@ function moveTemporaryImage(
   const storagePath = generateStoragePath(contentType);
   const absolutePath = resolveStoragePath(storagePath);
   fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
+  const sizeBytes = fs.statSync(sourcePath).size;
   try {
     fs.renameSync(sourcePath, absolutePath);
   } catch (err) {
@@ -390,7 +377,7 @@ function moveTemporaryImage(
   return {
     storagePath,
     contentType,
-    sizeBytes: fs.statSync(absolutePath).size,
+    sizeBytes,
   };
 }
 
@@ -670,6 +657,51 @@ export async function storeBrowserImageStream(
       cause: err,
       diagnostic: { category: 'local_write_failed' },
     });
+  }
+}
+
+export async function storeUploadedImage(request: Request) {
+  if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/octet-stream') {
+    throw new UnsupportedMediaTypeError('Upload requires application/octet-stream');
+  }
+  const source = temporaryPath();
+  try {
+    const headers = new Headers();
+    const length = request.headers.get('content-length');
+    if (length !== null) headers.set('content-length', length);
+    const written = await writeResponseToTemporary(new Response(request.body, { headers }), source);
+    const contentType = imageContentTypeFromMagic(written.prefix);
+    if (!contentType) throw new UnsupportedMediaTypeError('Unsupported image format');
+    const container = contentType === 'image/png' ? await fs.promises.readFile(source) : Buffer.from(written.prefix);
+    if (!hasCompleteImageContainer(container, contentType, written.sizeBytes)) {
+      throw new UnsupportedMediaTypeError('Incomplete image container');
+    }
+
+    const { default: sharp } = await import('sharp');
+    sharp.cache(false);
+    const image = sharp(source, { animated: true, failOn: 'warning' });
+    let width: number;
+    let height: number;
+    try {
+      const meta = await image.metadata();
+      const frameHeight = meta.pageHeight ?? meta.height;
+      const sideways = (meta.orientation ?? 1) >= 5;
+      width = sideways ? frameHeight : meta.width;
+      height = sideways ? meta.width : frameHeight;
+      await image.stats(); // Decode all pixels, with sharp's default limitInputPixels.
+    } catch {
+      throw new UnsupportedMediaTypeError('Invalid image data');
+    }
+    return { ...moveTemporaryImage(source, contentType), width, height };
+  } catch (err) {
+    if (err instanceof BodyTooLargeError) throw new PayloadTooLargeError('Upload exceeds 25 MiB');
+    if (err instanceof EmptyBodyError) {
+      throw new FieldValidationError('Upload body is required', { field: 'body', reason: 'required' });
+    }
+    if (err instanceof InvalidBodyError) throw new UnsupportedMediaTypeError('Invalid image body');
+    throw err;
+  } finally {
+    removeTemporaryFile(source);
   }
 }
 

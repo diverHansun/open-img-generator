@@ -91,7 +91,7 @@ describe('generation orchestrator durable admission', () => {
     expect(stored.jobs[0]).toMatchObject({
       status: 'pending',
       phase: 'queued',
-      requestSnapshotVersion: 1,
+      requestSnapshotVersion: 2,
       attemptCount: 0,
     });
     expect(stored.jobs[0]!.requestSnapshot).toContain('"seed":42');

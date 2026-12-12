@@ -90,7 +90,7 @@ describe('GET /api/images/:id', () => {
     vi.mocked(db.getGenerationJob).mockReturnValue({
       id: 'job-1', generationId: 'gen-1', provider: 'fal',
       model: 'fal-ai/flux/schnell', status: 'completed', providerHandle: null,
-      error: null, phase: 'terminal', requestSnapshot: null,
+      sentPrompt: null, error: null, phase: 'terminal', requestSnapshot: null,
       requestSnapshotVersion: null, resultSnapshot: null, attemptCount: 0,
       retryStartedAt: null, pollLeaseUntil: null, nextPollAt: null,
       cancelRequestedAt: null, createdAt: 'now', updatedAt: 'now',

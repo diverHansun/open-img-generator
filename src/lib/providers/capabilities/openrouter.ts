@@ -1,5 +1,6 @@
-import type { ProviderCapabilities } from '../types';
+import type { ImageInputCapability, ImageInputLimits, ProviderCapabilities } from '../types';
 import {
+  DATA_URL_INPUT_LIMITS,
   defineProviderModelSpecs,
   modelCapabilities,
   type ProviderModelSpec,
@@ -24,6 +25,8 @@ type SpecInput = {
   model: string;
   displayName: string;
   maxCount: number;
+  imageInput: ImageInputCapability;
+  imageInputLimits?: ImageInputLimits;
   aspectRatios: readonly string[];
   qualities?: readonly string[];
   resolutions?: readonly string[];
@@ -39,7 +42,8 @@ function openRouterSpec(input: SpecInput): ProviderModelSpec<OpenRouterImageProf
     providerId: 'openrouter',
     model: input.model,
     displayName: input.displayName,
-    modes: ['text-to-image'],
+    modes: ['text-to-image', 'image-to-image'],
+    imageInput: input.imageInput,
     maxCount: input.maxCount,
     supportedSizes: input.resolutions ? [...input.resolutions] : [],
     supportedAspectRatios: [...input.aspectRatios],
@@ -59,6 +63,7 @@ function openRouterSpec(input: SpecInput): ProviderModelSpec<OpenRouterImageProf
       sendSeed: input.seed ?? false,
       allowedProviderOptions: input.allowedProviderOptions ?? [],
     },
+    imageInputLimits: input.imageInputLimits ?? DATA_URL_INPUT_LIMITS,
     imageOutput: { delivery: 'inline', allowedRemoteHosts: [] },
   };
 }
@@ -78,6 +83,7 @@ const QWEN_ASPECT_RATIOS = [
 const specs = [
   openRouterSpec({
     model: 'openai/gpt-image-2.6-sunburst',
+    imageInput: { maxImages: 16, regionControl: 'markup' },
     displayName: 'GPT Image 2.6 Sunburst',
     maxCount: 4,
     aspectRatios: GPT_IMAGE_ASPECT_RATIOS,
@@ -86,6 +92,7 @@ const specs = [
   }),
   openRouterSpec({
     model: 'openai/gpt-image-2.6-flare',
+    imageInput: { maxImages: 16, regionControl: 'markup' },
     displayName: 'GPT Image 2.6 Flare',
     maxCount: 4,
     aspectRatios: GPT_IMAGE_ASPECT_RATIOS,
@@ -94,6 +101,7 @@ const specs = [
   }),
   openRouterSpec({
     model: 'openai/gpt-image-2.5-sunburst',
+    imageInput: { maxImages: 16 },
     displayName: 'GPT Image 2.5 Sunburst',
     maxCount: 4,
     aspectRatios: GPT_IMAGE_ASPECT_RATIOS,
@@ -102,6 +110,7 @@ const specs = [
   }),
   openRouterSpec({
     model: 'openai/gpt-image-2.5-flare',
+    imageInput: { maxImages: 16 },
     displayName: 'GPT Image 2.5 Flare',
     maxCount: 4,
     aspectRatios: GPT_IMAGE_ASPECT_RATIOS,
@@ -110,6 +119,7 @@ const specs = [
   }),
   openRouterSpec({
     model: 'google/gemini-nano-banana-2.1',
+    imageInput: { maxImages: 14 },
     displayName: 'Nano Banana 2.1',
     maxCount: 1,
     aspectRatios: [
@@ -119,6 +129,7 @@ const specs = [
   }),
   openRouterSpec({
     model: 'x-ai/grok-imagine-image-2.0',
+    imageInput: { maxImages: 5 },
     displayName: 'Grok Imagine Image 2.0',
     maxCount: 1,
     aspectRatios: ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '2:1', '1:2'],
@@ -127,6 +138,7 @@ const specs = [
   }),
   openRouterSpec({
     model: 'qwen/qwen-image-2.1-pro',
+    imageInput: { maxImages: 10 },
     displayName: 'Qwen Image 2.1 Pro',
     maxCount: 4,
     aspectRatios: QWEN_ASPECT_RATIOS,
@@ -135,6 +147,7 @@ const specs = [
   }),
   openRouterSpec({
     model: 'qwen/qwen-image-2.1-turbo',
+    imageInput: { maxImages: 10 },
     displayName: 'Qwen Image 2.1 Turbo',
     maxCount: 4,
     aspectRatios: QWEN_ASPECT_RATIOS,
@@ -143,6 +156,8 @@ const specs = [
   }),
   openRouterSpec({
     model: 'black-forest-labs/flux-3-image',
+    imageInput: { maxImages: 10 },
+    imageInputLimits: { ...DATA_URL_INPUT_LIMITS, minEdge: 256, maxPixels: 16_777_216 },
     displayName: 'FLUX 3 Image',
     maxCount: 1,
     aspectRatios: FLUX_3_ASPECT_RATIOS,
@@ -153,20 +168,23 @@ const specs = [
   // image per request; Flash is the lower-latency, lower-cost tier.
   openRouterSpec({
     model: 'microsoft/mai-image-2.6',
+    imageInput: { maxImages: 5 },
     displayName: 'MAI-Image 2.6',
     maxCount: 1,
     aspectRatios: MAI_IMAGE_ASPECT_RATIOS,
   }),
   openRouterSpec({
     model: 'microsoft/mai-image-2.6-flash',
+    imageInput: { maxImages: 5 },
     displayName: 'MAI-Image 2.6 Flash',
     maxCount: 1,
     aspectRatios: MAI_IMAGE_ASPECT_RATIOS,
   }),
   // The endpoint declares no supported parameters yet, so only the prompt
-  // is sent and the model chooses its own framing.
+  // and optional image references are sent; the model chooses its own framing.
   openRouterSpec({
     model: 'meta/muse-image',
+    imageInput: { maxImages: 10 },
     displayName: 'Muse Image',
     maxCount: 1,
     aspectRatios: [],

@@ -260,7 +260,8 @@ async function main() {
         next_poll_at TEXT,
         cancel_requested_at TEXT,
         created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
+        updated_at TEXT NOT NULL,
+        sent_prompt TEXT
       );
       CREATE TABLE IF NOT EXISTS images (
         id TEXT PRIMARY KEY,
@@ -305,6 +306,52 @@ async function main() {
       );
     `);
     createAncillarySchema();
+    createInputSchema();
+    createAnnotationSchema();
+  }
+
+  function createAnnotationSchema() {
+    sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS generation_annotations (
+        generation_id TEXT PRIMARY KEY NOT NULL REFERENCES generations(id) ON DELETE CASCADE,
+        format_version INTEGER NOT NULL,
+        annotations_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+    `);
+  }
+
+  function createInputSchema() {
+    sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS uploads (
+        id TEXT PRIMARY KEY NOT NULL,
+        project_id TEXT NOT NULL REFERENCES projects(id),
+        storage_path TEXT,
+        content_type TEXT NOT NULL,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        removed_at TEXT,
+        removal_reason TEXT CHECK (removal_reason IS NULL OR removal_reason IN ('retention_expired', 'storage_missing')),
+        CHECK ((storage_path IS NOT NULL AND removed_at IS NULL AND removal_reason IS NULL)
+            OR (storage_path IS NULL AND removed_at IS NOT NULL AND removal_reason IS NOT NULL))
+      );
+      CREATE INDEX IF NOT EXISTS uploads_project_idx ON uploads(project_id);
+      CREATE INDEX IF NOT EXISTS uploads_created_at_idx ON uploads(created_at);
+      CREATE TABLE IF NOT EXISTS generation_inputs (
+        generation_id TEXT NOT NULL REFERENCES generations(id) ON DELETE CASCADE,
+        number INTEGER NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('main', 'reference')),
+        source TEXT NOT NULL,
+        image_id TEXT REFERENCES images(id) ON DELETE SET NULL,
+        upload_id TEXT REFERENCES uploads(id) ON DELETE SET NULL,
+        PRIMARY KEY (generation_id, number),
+        CHECK ((source = 'generated' AND upload_id IS NULL) OR (source = 'uploaded' AND image_id IS NULL))
+      );
+      CREATE INDEX IF NOT EXISTS generation_inputs_image_role_idx ON generation_inputs(image_id, role);
+      CREATE INDEX IF NOT EXISTS generation_inputs_upload_idx ON generation_inputs(upload_id);
+    `);
   }
 
   function createAncillarySchema() {
@@ -787,6 +834,20 @@ async function main() {
         },
       },
     ],
+    [
+      6,
+      {
+        to: 7,
+        up() {
+          createInputSchema();
+          if (!columnInfo('generation_jobs', 'sent_prompt')) {
+            sqlite.exec('ALTER TABLE generation_jobs ADD COLUMN sent_prompt TEXT');
+            addedColumns.push('generation_jobs.sent_prompt');
+          }
+        },
+      },
+    ],
+    [7, { to: 8, up: createAnnotationSchema }],
   ]);
 
   function validateExistingBackup(backupPath, expectedVersion) {

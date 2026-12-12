@@ -4,6 +4,7 @@ import { GenerationPollRegistry, type PollScheduler } from './poll-registry';
 import type { GenerationView } from './types';
 
 const pending: GenerationView = {
+  inputs: [],
   id: 'generation-1',
   sessionId: 'session-1',
   projectId: 'project-1',

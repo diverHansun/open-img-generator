@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
 import { createIntegrationDb, createStorageDir } from '../helpers/integration';
 
 process.env.FAL_KEY = 'test-fal-key';
@@ -12,6 +12,9 @@ const { tempDir, cleanup: cleanupStorage } = createStorageDir();
 
 const { POST: postGeneration } = await import('../../src/app/api/generations/route');
 const { GET: getGeneration } = await import('../../src/app/api/generations/[id]/route');
+
+const originalFetch = global.fetch;
+afterEach(() => { global.fetch = originalFetch; });
 
 describe('async generation end-to-end (fal)', () => {
   beforeEach(() => {

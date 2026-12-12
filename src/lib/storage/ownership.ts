@@ -5,8 +5,7 @@ import path from 'node:path';
 import {
   db,
   getDatabasePathHash,
-  listStoragePaths,
-  listVideoStoragePaths,
+  listReferencedStoragePaths,
   type DbClient,
 } from '../db';
 import { StorageError } from '../errors';
@@ -70,10 +69,7 @@ function walkFormalMediaFiles(root: string): string[] {
 }
 
 function liveMediaPaths(client: DbClient): string[] {
-  return [
-    ...listStoragePaths(client),
-    ...listVideoStoragePaths(client),
-  ].map(toPortableStoragePath).sort();
+  return listReferencedStoragePaths(client).map(toPortableStoragePath).sort();
 }
 
 function setsEqual(left: readonly string[], right: readonly string[]): boolean {

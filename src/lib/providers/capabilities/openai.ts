@@ -1,4 +1,5 @@
 import {
+  DATA_URL_INPUT_LIMITS,
   defineProviderModelSpecs,
   modelCapabilities,
   type ProviderModelSpec,
@@ -53,7 +54,8 @@ function gptImageSpec(
       providerId: 'openai',
       model,
       displayName,
-      modes: ['text-to-image'],
+      modes: ['text-to-image', 'image-to-image'],
+      imageInput: { maxImages: 16, regionControl: 'markup' },
       // The API allows 10, but the inline response ceiling and the sync
       // timeout budget are sized for a handful of full-resolution images.
       maxCount: 4,
@@ -66,6 +68,7 @@ function gptImageSpec(
       defaultSize: profile.defaultSize,
     },
     profile,
+    imageInputLimits: DATA_URL_INPUT_LIMITS,
     imageOutput: { delivery: 'inline', allowedRemoteHosts: [] },
   };
 }

@@ -35,7 +35,13 @@ job-engine
 
 收藏补存沿用该安全下载和原子落盘路径：`library.addFavorite` 仅在用户新收藏或历史卡片显式“保存到本地”时调用；它在 DB 中把 remote Image CAS 提升为 managed 后才写 favorite。若 DB 步骤失败，library 立即删除本次新文件；进程崩溃残留由 orphan cleanup 回收。
 
-当服务端下载临时 CDN 失败、浏览器仍可取得该图片时，`POST /api/images/:id/pin` 把浏览器回传的 `application/octet-stream` 交给 `storeBrowserImageStream`。该路径不信任客户端的路径和 MIME，仍以流式 25 MiB 上限、PNG/JPEG/WebP magic bytes 与临时文件原子移动验证；成功后 library CAS 提升 Image，失败不改变 favorite。
+空请求或 JSON 调用 `POST /api/images/:id/pin` 时由服务端下载并固定图片，保留原收藏状态。当服务端下载临时 CDN 失败、浏览器仍可取得该图片时，`POST /api/images/:id/pin` 把浏览器回传的 `application/octet-stream` 交给 `storeBrowserImageStream`。该路径不信任客户端的路径和 MIME，仍以流式 25 MiB 上限、PNG/JPEG/WebP magic bytes 与临时文件原子移动验证；成功后 library CAS 提升 Image，失败不改变 favorite。
+
+### 项目上传与清理
+
+`storeUploadedImage(request)` 将 octet-stream 写入 `.tmp`，核对声明长度与流式计数。PNG 按块确认 IEND 完整，WebP 核对 RIFF 声明长度，三种格式均由 sharp 完整解码。手机照片的容器尾部附加数据随原图保存。校验通过后原子移动原文件，library 在插入 uploads 的事务中再次检查项目；事务失败会删除已移动文件。空流返回 400，超过 25 MiB 返回 413，格式不支持、解码失败或流截断返回 415。
+
+孤儿扫描与目录归属检查共用 images、videos、uploads 的路径集合。未使用且超过 24 小时的上传通过带无引用条件的 DELETE 移除。已使用的上传在保留期大于零、所有关联生成均过期且无 pending/running 引用时软删除。两条路径都在数据库写入成功后删除文件。
 
 ### 2.2 读取（API 层图片访问）
 
@@ -87,7 +93,7 @@ MVP **不实现** `getPublicUrl`；图片访问统一走 API 二进制响应。
 
 ## 5. 生命周期清理
 
-worker 定期调用 `cleanupStoredImages()`；该调用先校验 DB/root ownership 并获取本地清理锁，再把过期未收藏图片改为墓碑、删除图片字节并清理超过宽限期且未被 image/video/staging 引用的孤儿文件，不删除生成历史。`GET /api/images/:id/download` 只导出副本且不续期；`DELETE /api/images/:id` 幂等写 `user_deleted` 墓碑。支持 `dryRun` 供维护检查。
+worker 定期调用 `cleanupStoredImages()`；该调用先校验 DB/root ownership 并获取本地清理锁，再把过期未收藏图片改为墓碑、删除图片字节并清理超过宽限期且未被 images、videos、uploads 或活动 staging 引用的孤儿文件，不删除生成历史。`GET /api/images/:id/download` 只导出副本且不续期；`DELETE /api/images/:id` 幂等写 `user_deleted` 墓碑。支持 `dryRun` 供维护检查。
 
 ## 环境配置
 

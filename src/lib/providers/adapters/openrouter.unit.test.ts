@@ -129,6 +129,30 @@ describe('OpenRouterProvider', () => {
     },
   );
 
+  it.each([false, true])('PRV-2/3 posts the exact reference structure (markup: %s)', async withMarkup => {
+    mockJson(200, ok);
+    const model = withMarkup ? 'openai/gpt-image-2.6-sunburst' : 'meta/muse-image';
+    await provider.submit(makeNormalizedRequest({
+      prompt: 'edit',
+      inputImages: [
+        { bytes: Buffer.from('one'), contentType: 'image/webp', width: 32, height: 16 },
+        { bytes: Buffer.from('two'), contentType: 'image/png', width: 16, height: 16 },
+      ],
+      ...(withMarkup && { regionControlData: { kind: 'markup', layer: {
+        bytes: Buffer.from('ink'), contentType: 'image/png', width: 32, height: 16,
+      } } }),
+      providerOptions: { input_references: 'override', images: ['wrong protocol'], markup: 'override' },
+    }), model);
+    expect(vi.mocked(global.fetch).mock.calls[0][0]).toBe('https://openrouter.ai/api/v1/images');
+    expect(sentBody()).toEqual({
+      ...(withMarkup && { markup: { type: 'image_url', image_url: { url: 'data:image/png;base64,aW5r' } } }),
+      model, prompt: 'edit', input_references: [
+        { type: 'image_url', image_url: { url: 'data:image/webp;base64,b25l' } },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,dHdv' } },
+      ],
+    });
+  });
+
   it('sends only the prompt to Muse Image', async () => {
     mockJson(200, ok);
     await provider.submit(

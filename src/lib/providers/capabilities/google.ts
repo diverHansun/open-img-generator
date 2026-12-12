@@ -1,3 +1,4 @@
+import { INPUT_IMAGE_FORMATS, type ImageInputLimits } from '../types';
 import {
   defineProviderModelSpecs,
   modelCapabilities,
@@ -27,10 +28,20 @@ const ASPECT_RATIOS = [
 // Nano Banana 2 family adds the extreme panorama and strip ratios.
 const EXTENDED_ASPECT_RATIOS = [...ASPECT_RATIOS, '1:4', '4:1', '1:8', '8:1'] as const;
 
+const GOOGLE_INPUT_LIMITS: ImageInputLimits = {
+  encoding: 'base64',
+  formats: INPUT_IMAGE_FORMATS,
+  maxBytes: 20_000_000,
+  // Leave 256 KiB of the 20 MB JSON request for the prompt (at most 32 Ki UTF-16
+  // units, 6 bytes each when escaped), the 14 part headers and generation config.
+  maxTotalBytes: 20_000_000 - 256 * 1024,
+};
+
 function geminiSpec(
   model: string,
   displayName: string,
   options: {
+    imageInput?: { maxImages: number };
     aspectRatios: readonly string[];
     imageSizes: readonly string[];
   },
@@ -40,7 +51,8 @@ function geminiSpec(
       providerId: 'google',
       model,
       displayName,
-      modes: ['text-to-image'],
+      modes: options.imageInput ? ['text-to-image', 'image-to-image'] : ['text-to-image'],
+      ...(options.imageInput && { imageInput: options.imageInput }),
       // Gemini image models return a single image per request.
       maxCount: 1,
       supportedSizes: [...options.imageSizes],
@@ -55,20 +67,24 @@ function geminiSpec(
       defaultImageSize: '1K',
       defaultAspectRatio: '1:1',
     },
+    imageInputLimits: options.imageInput && GOOGLE_INPUT_LIMITS,
     imageOutput: { delivery: 'inline', allowedRemoteHosts: [] },
   };
 }
 
 const specs = [
   geminiSpec('gemini-nano-banana-2.1', 'Nano Banana 2.1', {
+    imageInput: { maxImages: 14 },
     aspectRatios: EXTENDED_ASPECT_RATIOS,
     imageSizes: ['1K', '2K', '4K'],
   }),
   geminiSpec('gemini-3.1-flash-image', 'Nano Banana 2', {
+    imageInput: { maxImages: 14 },
     aspectRatios: EXTENDED_ASPECT_RATIOS,
     imageSizes: ['512', '1K', '2K', '4K'],
   }),
   geminiSpec('gemini-3-pro-image', 'Nano Banana Pro', {
+    imageInput: { maxImages: 14 },
     aspectRatios: ASPECT_RATIOS,
     imageSizes: ['1K', '2K', '4K'],
   }),

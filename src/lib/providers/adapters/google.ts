@@ -61,13 +61,16 @@ export class GoogleProvider implements ImageProvider {
 
   async submit(req: NormalizedRequest, model: string): Promise<SubmitResult> {
     const spec = googleModelSpecs.get(model);
-    if (!spec) return unsupportedModelSubmitResult(this.id);
+    if (!spec || (req.inputImages?.length && !spec.capabilities.imageInput)) {
+      return unsupportedModelSubmitResult(this.id);
+    }
 
     try {
       const data = await postJsonWithInlineImageResponse(
         `${API_BASE}/${model}:generateContent`,
         buildGeminiImageRequestBody({
           prompt: req.prompt,
+          inputImages: req.inputImages,
           aspectRatio: req.aspectRatio ?? spec.profile.defaultAspectRatio,
           imageSize: resolveImageSize(req, spec.profile),
         }),

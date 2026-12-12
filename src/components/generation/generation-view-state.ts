@@ -57,6 +57,7 @@ export function createProvisionalGenerationView(input: {
 }): GenerationView {
   const now = new Date().toISOString();
   const view: GenerationView = {
+    inputs: [],
     id: input.id,
     projectId: input.projectId,
     sessionId: input.sessionId,

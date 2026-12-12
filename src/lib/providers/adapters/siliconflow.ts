@@ -6,9 +6,7 @@ import type {
 } from '../types';
 import {
   postJson,
-  ProviderHttpError,
   createProviderError,
-  createProviderErrorFromHttpError,
 } from '../http-client';
 import {
   siliconflowModelSpecs,
@@ -20,10 +18,8 @@ import {
 } from '../model-spec';
 import { resolveCredential } from '../../user-config';
 import { resolveSyncImageGenerationTimeoutMs } from '../timeout-policy';
-import {
-  classifyProviderDiagnostic,
-  readProviderRequestIdFromResponse,
-} from '../error-diagnostics';
+import { classifyProviderDiagnostic } from '../error-diagnostics';
+import { mapSyncProviderError } from '../protocols/sync-errors';
 
 const API_URL = 'https://api.siliconflow.cn/v1/images/generations';
 const RESERVED_KEYS = new Set([
@@ -127,46 +123,18 @@ export class SiliconFlowProvider implements ImageProvider {
   }
 
   private mapError(err: unknown): ReturnType<typeof createProviderError> {
-    if (err instanceof ProviderHttpError) {
-      if (typeof err.body === 'string' && err.body.length > 0) {
-        return createProviderErrorFromHttpError(err, err.body, {
-          diagnostic: classifyProviderDiagnostic('siliconflow', {
-            httpStatus: err.status,
-            providerRequestId: readProviderRequestIdFromResponse(err.body, [
-              err.getHeader('x-request-id'),
-            ]),
-            transportTimeout: err.status === 0 && err.retryable,
-          }),
-        });
-      }
-      const body = err.body as Record<string, unknown> | null;
-      const message =
-        body && typeof body.message === 'string'
-          ? body.message
-          : body && typeof body.data === 'string'
-            ? body.data
-            : err.message;
-      return createProviderErrorFromHttpError(err, message, {
-        diagnostic: classifyProviderDiagnostic('siliconflow', {
-          httpStatus: err.status,
-          providerRequestId: readProviderRequestIdFromResponse(err.body, [
-            err.getHeader('x-request-id'),
-          ]),
-          transportTimeout: err.status === 0 && err.retryable,
-        }),
-      });
-    }
-    if (err instanceof Error && err.name === 'TimeoutError') {
-      return createProviderError(0, err.message, true, {
-        disposition: 'unknown',
-        diagnostic: classifyProviderDiagnostic('siliconflow', { transportTimeout: true }),
-      });
-    }
-    return createProviderError(
-      0,
-      err instanceof Error ? err.message : String(err),
-      false,
-      { diagnostic: classifyProviderDiagnostic('siliconflow') },
-    );
+    return mapSyncProviderError(this.id, err, {
+      readEnvelope: (body) => {
+        const record = body as Record<string, unknown> | null;
+        const message =
+          typeof record?.message === 'string'
+            ? record.message
+            : typeof record?.data === 'string'
+              ? record.data
+              : undefined;
+        return { message };
+      },
+      requestIdHeaders: ['x-request-id'],
+    });
   }
 }

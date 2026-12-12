@@ -135,6 +135,7 @@ describe('generate state', () => {
 
   it('dismisses a result without allowing late snapshots to reopen it', () => {
     const snapshot: GenerationView = {
+      inputs: [],
       id: 'old', sessionId: 's', projectId: 'p', prompt: 'old prompt',
       status: 'completed', createdAt: 'now', updatedAt: 'now', jobs: [], images: [],
     };
@@ -165,6 +166,7 @@ describe('generate state', () => {
 
   it('derives partial completion only from terminal mixed jobs', () => {
     const view: GenerationView = {
+      inputs: [],
       id: 'g',
       sessionId: 's',
       projectId: 'p',

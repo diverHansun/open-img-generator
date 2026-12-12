@@ -1,11 +1,11 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { build } from 'esbuild';
 
-import electronPath from 'electron';
 import { providerMetadataData } from '../src/lib/provider-config/provider-metadata-data.js';
 
 const projectRoot = path.resolve(import.meta.dirname, '..');
@@ -13,14 +13,17 @@ const expectedVersion = JSON.parse(
   fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'),
 ).version;
 const arch = process.argv[2] ?? process.arch;
-const electronExecutable =
-  process.env.DESKTOP_ELECTRON_EXECUTABLE || electronPath;
-const runtimeRoot = path.join(projectRoot, '.desktop-runtime', arch);
-const runtimeNodeModules = path.join(runtimeRoot, 'node_modules');
-const runtimeEnvironmentFile = path.join(runtimeRoot, '.env.production.local');
+// npm run desktop:smoke -- arm64 "/path/to/open image generator.app"
+const appPath = process.argv[3];
 const temporaryRoot = fs.mkdtempSync(
   path.join(os.tmpdir(), 'open-image-generator-desktop-smoke-'),
 );
+const appCopy = appPath && path.join(temporaryRoot, path.basename(path.resolve(appPath)));
+const runtimeRoot = appCopy
+  ? path.join(appCopy, 'Contents/Resources/app-runtime')
+  : path.join(projectRoot, '.desktop-runtime', arch);
+const runtimeNodeModules = path.join(runtimeRoot, 'node_modules');
+const runtimeEnvironmentFile = path.join(runtimeRoot, '.env.production.local');
 
 function availablePort() {
   return new Promise((resolve, reject) => {
@@ -34,10 +37,10 @@ function availablePort() {
   });
 }
 
-function run(command, args, environment) {
+function run(command, args, environment, cwd = runtimeRoot) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
-      cwd: runtimeRoot,
+      cwd,
       env: environment,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -60,6 +63,18 @@ let server;
 let createdRuntimeModuleAlias = false;
 let createdRuntimeEnvironmentFile = false;
 try {
+  let electronExecutable;
+  if (appCopy) {
+    // An app under dist/ can resolve the checkout's dependencies even with an
+    // external cwd. Stage the whole artifact as a user would install it.
+    execFileSync('ditto', [path.resolve(appPath), appCopy]);
+    const executable = execFileSync('plutil', [
+      '-extract', 'CFBundleExecutable', 'raw', '-o', '-', path.join(appCopy, 'Contents/Info.plist'),
+    ], { encoding: 'utf8' }).trim();
+    electronExecutable = path.join(appCopy, 'Contents/MacOS', executable);
+  } else {
+    electronExecutable = process.env.DESKTOP_ELECTRON_EXECUTABLE || (await import('electron')).default;
+  }
   if (!fs.existsSync(path.join(runtimeRoot, 'server.js'))) {
     throw new Error(`Prepared desktop runtime not found for ${arch}`);
   }
@@ -71,18 +86,20 @@ try {
   if (fs.existsSync(runtimeNodeModules)) {
     throw new Error(`Unexpected prepared runtime path exists: ${runtimeNodeModules}`);
   }
-  fs.symlinkSync('runtime-modules', runtimeNodeModules, 'dir');
-  createdRuntimeModuleAlias = true;
   if (fs.existsSync(runtimeEnvironmentFile)) {
     throw new Error(`Unexpected desktop runtime dotenv exists: ${runtimeEnvironmentFile}`);
   }
-  fs.writeFileSync(
-    runtimeEnvironmentFile,
-    `${providerMetadataData.map(
-      (provider) => `${provider.credentialName}=desktop-dotenv-must-not-leak`,
-    ).join('\n')}\n`,
-  );
-  createdRuntimeEnvironmentFile = true;
+  if (!appCopy) {
+    fs.symlinkSync('runtime-modules', runtimeNodeModules, 'dir');
+    createdRuntimeModuleAlias = true;
+    fs.writeFileSync(
+      runtimeEnvironmentFile,
+      `${providerMetadataData.map(
+        (provider) => `${provider.credentialName}=desktop-dotenv-must-not-leak`,
+      ).join('\n')}\n`,
+    );
+    createdRuntimeEnvironmentFile = true;
+  }
   const port = await availablePort();
   const authToken = crypto.randomBytes(32).toString('base64url');
   const baseEnvironment = { ...process.env };
@@ -109,6 +126,17 @@ try {
     environment[provider.credentialName] = '';
   }
 
+  // The host prepares only the pure SVG builder. The target Electron runtime
+  // must rasterize it with its own architecture-specific sharp installation.
+  const svgBuilder = path.join(temporaryRoot, 'markup-svg.cjs');
+  await build({
+    entryPoints: [path.join(projectRoot, 'src/lib/image-edit/markup/svg.ts')],
+    bundle: true, platform: 'neutral', format: 'cjs', outfile: svgBuilder,
+  });
+  const sharpProbe = await run(electronExecutable, [
+    path.join(projectRoot, 'scripts/probe-sharp-runtime.cjs'), environment.NODE_PATH, arch, svgBuilder,
+  ], environment, temporaryRoot);
+  console.info(sharpProbe.trim());
   await run(
     electronExecutable,
     [path.join(runtimeRoot, 'scripts', 'migrate-db.cjs')],
@@ -182,7 +210,7 @@ try {
     throw new Error(`Unexpected desktop settings payload: ${JSON.stringify(body)}`);
   }
 
-  console.info(`Desktop runtime smoke passed for ${arch} at ${origin}`);
+  console.info(`${appCopy ? 'Packaged .app' : 'Desktop runtime'} smoke passed for ${arch} at ${origin}`);
 } finally {
   if (server && server.exitCode === null && server.signalCode === null) {
     server.kill('SIGTERM');

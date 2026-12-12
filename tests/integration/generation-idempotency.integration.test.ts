@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createIntegrationDb } from '../helpers/integration';
 
@@ -44,6 +44,9 @@ function installAsyncFalSubmit() {
   global.fetch = fetch;
   return fetch;
 }
+
+const originalFetch = global.fetch;
+afterEach(() => { global.fetch = originalFetch; });
 
 describe('generation idempotent admission', () => {
   beforeEach(() => {

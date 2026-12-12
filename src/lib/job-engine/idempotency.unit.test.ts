@@ -5,7 +5,6 @@ import {
   canonicalizeGenerationPayload,
   hashGenerationPayload,
   normalizeClientRequestId,
-  prepareGenerationIdempotency,
 } from './idempotency';
 
 const CLIENT_REQUEST_ID = '15a6fecc-4f40-4ed2-8f51-353423be9af1';
@@ -96,17 +95,6 @@ describe('generation idempotency', () => {
     '550e8400-e29b-41d4-7716-446655440000',
   ])('rejects a non-RFC-4122 clientRequestId: %s', (value) => {
     expect(() => normalizeClientRequestId(value)).toThrow(ValidationError);
-  });
-
-  it('prepares the normalized client key and payload hash for admission', () => {
-    const input = request({
-      clientRequestId: CLIENT_REQUEST_ID.toUpperCase(),
-    });
-
-    expect(prepareGenerationIdempotency(input)).toEqual({
-      clientRequestId: CLIENT_REQUEST_ID,
-      requestHash: hashGenerationPayload(input),
-    });
   });
 
   it('rejects circular and non-JSON payload values', () => {

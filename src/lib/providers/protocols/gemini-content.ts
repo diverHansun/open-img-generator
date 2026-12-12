@@ -1,4 +1,5 @@
-import type { ProviderImageRef } from '../types';
+import { toBase64 } from './input-images';
+import type { InputImage, ProviderImageRef } from '../types';
 
 /**
  * Shared Gemini `generateContent` image protocol, used by Google AI Studio
@@ -9,6 +10,7 @@ import type { ProviderImageRef } from '../types';
 
 export type GeminiImageRequest = {
   prompt: string;
+  inputImages?: readonly InputImage[];
   aspectRatio: string;
   imageSize: string;
 };
@@ -16,8 +18,11 @@ export type GeminiImageRequest = {
 export function buildGeminiImageRequestBody(
   req: GeminiImageRequest,
 ): Record<string, unknown> {
+  const imageParts = (req.inputImages ?? []).map(image => ({
+    inlineData: { mimeType: image.contentType, data: toBase64(image) },
+  }));
   return {
-    contents: [{ role: 'user', parts: [{ text: req.prompt }] }],
+    contents: [{ role: 'user', parts: [...imageParts, { text: req.prompt }] }],
     generationConfig: {
       responseModalities: ['TEXT', 'IMAGE'],
       imageConfig: {

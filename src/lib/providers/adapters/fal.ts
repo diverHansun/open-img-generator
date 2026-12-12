@@ -439,7 +439,7 @@ export class FalProvider implements ImageProvider {
             err.getHeader('x-fal-request-id'),
             err.getHeader('x-request-id'),
           ]),
-          transportTimeout: err.status === 0 && err.retryable,
+          transportTimeout: err.timedOut,
         }),
       });
     }

@@ -45,6 +45,7 @@ describe('provider HTTP boundary', () => {
       name: 'ProviderHttpError',
       disposition: 'not_started',
       retryable: true,
+      timedOut: true,
     } satisfies Partial<ProviderHttpError>);
     expect(global.fetch).not.toHaveBeenCalled();
   });
@@ -57,6 +58,7 @@ describe('provider HTTP boundary', () => {
     })).rejects.toMatchObject({
       name: 'ProviderHttpError',
       disposition: 'not_started',
+      timedOut: true,
     } satisfies Partial<ProviderHttpError>);
     expect(global.fetch).not.toHaveBeenCalled();
   });
@@ -86,6 +88,7 @@ describe('provider HTTP boundary', () => {
       const rejection = expect(request).rejects.toMatchObject({
         disposition: 'unknown',
         retryable: true,
+        timedOut: true,
       } satisfies Partial<ProviderHttpError>);
       expect(timeout).toHaveBeenCalledWith(180_000);
 

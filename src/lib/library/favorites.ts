@@ -13,6 +13,7 @@ import {
   projects,
   sessions,
   type DbClient,
+  type Image,
 } from '../db';
 import { ImageUnavailableError, NotFoundError, ValidationError } from '../errors';
 import { getProject } from './projects';
@@ -90,11 +91,10 @@ function toGalleryItem(row: ReturnType<ReturnType<typeof favoriteQuery>['get']>)
   };
 }
 
-function unavailableImage(imageId: string, client: DbClient): never {
-  const image = getImage(imageId, client);
+function unavailableImage(image: Image): never {
   const availability = getImageAvailability(image);
   if (availability !== 'available') throw new ImageUnavailableError(availability);
-  throw new NotFoundError(`Image not found: ${imageId}`);
+  throw new NotFoundError(`Image not found: ${image.id}`);
 }
 
 function insertFavorite(imageId: string, client: DbClient): void {
@@ -108,105 +108,69 @@ function insertFavorite(imageId: string, client: DbClient): void {
       isNull(images.removedAt),
     ))
     .get();
-  if (!image) unavailableImage(imageId, client);
+  if (!image) unavailableImage(getImage(imageId, client));
   client.insert(favorites)
     .values({ id: randomUUID(), imageId, createdAt: new Date().toISOString() })
     .onConflictDoNothing({ target: favorites.imageId })
     .run();
 }
 
-export async function addFavorite(
+function promoteStoredImage(
   imageId: string,
-  client: DbClient = db,
-): Promise<GalleryItem> {
-  const image = getImage(imageId, client);
-  if (image.sourceKind === 'managed') {
-    client.transaction((tx) => insertFavorite(imageId, tx), { behavior: 'immediate' });
-    return getFavoriteByImageId(imageId, client);
+  stored: DownloadAndStoreResult,
+  client: DbClient,
+  onManaged?: (tx: DbClient) => void,
+): boolean {
+  let keepFile = false;
+  try {
+    keepFile = client.transaction(tx => {
+      const promoted = promoteRemoteImageToManaged(imageId, stored, tx);
+      if (!promoted && isRemoteImagePinRequired(imageId, tx)) unavailableImage(getImage(imageId, tx));
+      onManaged?.(tx);
+      return promoted;
+    }, { behavior: 'immediate' });
+    return keepFile;
+  } finally {
+    if (!keepFile) {
+      try { removeStoredFile(stored.storagePath); } catch { /* Orphan cleanup retries. */ }
+    }
   }
-  if (image.remoteUrl === null) unavailableImage(imageId, client);
+}
 
+async function ensureManagedImage(imageId: string, client: DbClient, onManaged?: (tx: DbClient) => void) {
+  const image = getImage(imageId, client);
+  if (!isRemoteImagePinRequired(image)) {
+    if (onManaged) client.transaction(onManaged, { behavior: 'immediate' });
+    return false;
+  }
   const job = getGenerationJob(image.generationJobId, client);
   const stored = await downloadAndStore(image.remoteUrl, {
-    proxyMappedHostRules: job
-      ? providerRemoteHostRules(job.provider as ProviderId, job.model)
-      : [],
+    proxyMappedHostRules: job ? providerRemoteHostRules(job.provider as ProviderId, job.model) : [],
   });
-  let promotedStoredBytes = false;
-  try {
-    client.transaction((tx) => {
-      const promoted = promoteRemoteImageToManaged(imageId, stored, tx);
-      promotedStoredBytes = promoted;
-      if (!promoted) {
-        const current = getImage(imageId, tx);
-        if (current.sourceKind !== 'managed' || current.storagePath === null) {
-          unavailableImage(imageId, tx);
-        }
-      }
-      insertFavorite(imageId, tx);
-    }, { behavior: 'immediate' });
-  } catch (error) {
-    try {
-      removeStoredFile(stored.storagePath);
-    } catch {
-      // Orphan cleanup handles a crash or failed compensation.
-    }
-    throw error;
-  }
-  if (!promotedStoredBytes) {
-    try {
-      removeStoredFile(stored.storagePath);
-    } catch {
-      // Orphan cleanup handles a crash or failed compensation.
-    }
-  }
+  return promoteStoredImage(imageId, stored, client, onManaged);
+}
+
+export async function addFavorite(imageId: string, client: DbClient = db): Promise<GalleryItem> {
+  await ensureManagedImage(imageId, client, tx => insertFavorite(imageId, tx));
   return getFavoriteByImageId(imageId, client);
 }
 
-/**
- * Promotes bytes retrieved by the user's browser after the server-side CDN
- * path failed. It intentionally does not create a favorite: the caller retries
- * the normal favorite command only after this durable handoff succeeds.
- */
-export function pinRemoteImage(
-  imageId: string,
-  stored: DownloadAndStoreResult,
-  client: DbClient = db,
-): void {
-  let promotedStoredBytes = false;
-  try {
-    client.transaction((tx) => {
-      promotedStoredBytes = promoteRemoteImageToManaged(imageId, stored, tx);
-      if (!promotedStoredBytes) {
-        const current = getImage(imageId, tx);
-        if (current.sourceKind !== 'managed' || current.storagePath === null) {
-          unavailableImage(imageId, tx);
-        }
-      }
-    }, { behavior: 'immediate' });
-  } catch (error) {
-    try {
-      removeStoredFile(stored.storagePath);
-    } catch {
-      // Orphan cleanup handles a crash or failed compensation.
-    }
-    throw error;
-  }
-  if (!promotedStoredBytes) {
-    try {
-      removeStoredFile(stored.storagePath);
-    } catch {
-      // Orphan cleanup handles a crash or failed compensation.
-    }
-  }
+export function pinRemoteImageFromServer(imageId: string, client: DbClient = db) {
+  return ensureManagedImage(imageId, client);
+}
+
+export function pinRemoteImage(imageId: string, stored: DownloadAndStoreResult, client: DbClient = db) {
+  return promoteStoredImage(imageId, stored, client);
 }
 
 /** Returns whether a browser relay still needs bytes for this image. */
+export function isRemoteImagePinRequired(image: Image): image is Image & { remoteUrl: string };
+export function isRemoteImagePinRequired(imageId: string, client?: DbClient): boolean;
 export function isRemoteImagePinRequired(
-  imageId: string,
+  imageOrId: Image | string,
   client: DbClient = db,
 ): boolean {
-  const image = getImage(imageId, client);
+  const image = typeof imageOrId === 'string' ? getImage(imageOrId, client) : imageOrId;
   if (
     image.sourceKind === 'managed' &&
     image.storagePath !== null &&
@@ -221,7 +185,7 @@ export function isRemoteImagePinRequired(
   ) {
     return true;
   }
-  unavailableImage(imageId, client);
+  unavailableImage(image);
 }
 
 export function getFavoriteByImageId(

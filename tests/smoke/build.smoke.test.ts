@@ -4,8 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { verifyUploadHttp } from './upload-http';
+
 describe('build smoke', () => {
-  it('next build succeeds', () => {
+  it('builds and serves authenticated uploads through Next middleware', async () => {
     const projectRoot = path.resolve(__dirname, '../..');
     const distDirName = `.next-smoke-${randomUUID()}`;
     const distDir = path.join(projectRoot, distDirName);
@@ -22,10 +24,10 @@ describe('build smoke', () => {
         },
         timeout: 120_000,
       });
-      expect(fs.existsSync(distDir)).toBe(true);
+      await verifyUploadHttp(path.join(distDir, 'standalone'));
     } finally {
       fs.rmSync(distDir, { recursive: true, force: true });
       fs.writeFileSync(tsconfigPath, originalTsconfig);
     }
-  });
+  }, 180_000);
 });

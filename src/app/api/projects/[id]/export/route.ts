@@ -2,6 +2,7 @@ import { Readable } from 'node:stream';
 
 import { db } from '../../../../../lib/db';
 import { createProjectExportArchive } from '../../../../../lib/project-export';
+import { getRequestId } from '../../../../../lib/request-id';
 import { handleApiError } from '../../../error-handler';
 
 function attachmentHeader(filename: string): string {
@@ -9,7 +10,7 @@ function attachmentHeader(filename: string): string {
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
@@ -23,6 +24,6 @@ export async function GET(
       },
     });
   } catch (err) {
-    return handleApiError(err, { structured: true });
+    return handleApiError(err, { structured: true, requestId: getRequestId(request) });
   }
 }

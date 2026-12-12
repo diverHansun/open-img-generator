@@ -1,25 +1,42 @@
 import { db } from '../../../../../lib/db';
 import { ValidationError } from '../../../../../lib/errors';
-import { isRemoteImagePinRequired, pinRemoteImage } from '../../../../../lib/library';
+import { isRemoteImagePinRequired, pinRemoteImage, pinRemoteImageFromServer } from '../../../../../lib/library';
 import { storeBrowserImageStream } from '../../../../../lib/storage';
 import { handleApiError } from '../../../error-handler';
 
-function isOctetStream(request: Request): boolean {
-  return request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()
-    === 'application/octet-stream';
+// Next can expose an empty HTTP POST as a stream even without a Content-Length.
+async function isEmptyBody(request: Request): Promise<boolean> {
+  if (!request.body) return true;
+  const reader = request.body.getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return true;
+      if (value.byteLength) {
+        await reader.cancel();
+        return false;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }
 
-/** Accepts bytes the browser could fetch from a CDN when the server could not. */
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    if (!isOctetStream(request)) {
+    const { id } = await params;
+    const type = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+    if (type === 'application/json' || (type !== 'application/octet-stream' && await isEmptyBody(request))) {
+      const promoted = await pinRemoteImageFromServer(id, db);
+      return new Response(null, { status: promoted ? 204 : 200 });
+    }
+    if (type !== 'application/octet-stream') {
       throw new ValidationError('Browser image relay requires application/octet-stream');
     }
     if (!request.body) throw new ValidationError('Browser image relay body is required');
-    const { id } = await params;
     if (!isRemoteImagePinRequired(id, db)) return new Response(null, { status: 200 });
     const stored = await storeBrowserImageStream(request.body);
     pinRemoteImage(id, stored, db);

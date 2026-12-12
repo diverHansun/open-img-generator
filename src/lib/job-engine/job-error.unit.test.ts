@@ -120,3 +120,25 @@ describe('public job error DTO', () => {
     });
   });
 });
+
+it('only exposes positive integer input numbers when serializing and reading errors', () => {
+  for (const inputNumber of [1, 3, 0, -1, 1.1, 'data:image/png;base64,private', null]) {
+    const stored = serializeSafeJobError('INPUT_IMAGE_INVALID', false, 'INTERNAL_ERROR', undefined, undefined, {inputNumber});
+    const expected = inputNumber === 1 || inputNumber === 3 ? inputNumber : undefined;
+    expect(JSON.parse(stored).inputNumber).toBe(expected);
+    expect(toSafeJobError(JSON.stringify({...JSON.parse(stored), inputNumber}))?.inputNumber).toBe(expected);
+    expect(stored).not.toContain('data:image');
+  }
+});
+
+it('redacts annotation errors at write and read, retaining only positive integer mark numbers', () => {
+  const secret = '私人评论 data:image/png;base64,AAAA';
+  for (const annotationNumber of [1, 20, 0, -1, 3.5, secret, null]) {
+    const stored = serializeSafeJobError('ANNOTATION_INVALID', true, 'INTERNAL_ERROR', undefined, undefined,
+      { annotationNumber, ...{ comment: secret } });
+    const expected = { code: 'ANNOTATION_INVALID', message: 'Annotation data is invalid', retryable: false,
+      ...(annotationNumber === 1 || annotationNumber === 20 ? { annotationNumber } : {}) };
+    expect(JSON.parse(stored)).toEqual(expected);
+    expect(toSafeJobError(JSON.stringify({ ...expected, annotationNumber, message: secret, comment: secret, retryable: true }))).toEqual(expected);
+  }
+});

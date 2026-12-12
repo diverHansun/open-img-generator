@@ -11,6 +11,7 @@ import {
   removeStagedImage,
   removeStoredFile,
   storeBrowserImageStream,
+  storeUploadedImage,
   stageInlineImage,
 } from './index';
 import { NotFoundError, StorageError } from '../errors';
@@ -41,6 +42,17 @@ describe('storage', () => {
     }
     global.fetch = originalFetch;
     fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it('stores original JPEG bytes while reporting the EXIF-oriented dimensions', async () => {
+    const { default: sharp } = await import('sharp');
+    const jpeg = await sharp({ create: { width: 8, height: 4, channels: 3, background: 'blue' } })
+      .withMetadata({ orientation: 6 }).jpeg().toBuffer();
+    const result = await storeUploadedImage(new Request('http://localhost/api/uploads', {
+      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(jpeg),
+    }));
+    expect(result).toMatchObject({ width: 4, height: 8, contentType: 'image/jpeg', sizeBytes: jpeg.length });
+    expect(fs.readFileSync(path.join(process.env.LOCAL_STORAGE_DIR!, result.storagePath))).toEqual(jpeg);
   });
 
   it('downloads and stores an image with metadata', async () => {

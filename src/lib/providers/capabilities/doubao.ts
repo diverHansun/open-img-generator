@@ -35,6 +35,7 @@ const SEEDREAM_PROFILE: DoubaoImageProfile = {
 function seedreamSpec(
   model: string,
   displayName: string,
+  maxImages: number,
 ): ProviderModelSpec<DoubaoImageProfile> {
   return {
     capabilities: {
@@ -42,6 +43,8 @@ function seedreamSpec(
       model,
       displayName,
       modes: ['text-to-image', 'image-to-image'],
+      // One output plus up to 14 inputs stays within the Ark group limit of 15.
+      imageInput: { maxImages },
       // The current job-engine keeps sync generation at count=1.
       maxCount: 1,
       supportedSizes: ['2K', '4K'],
@@ -50,6 +53,15 @@ function seedreamSpec(
       supportsSeed: true,
       protocol: 'sync',
       defaultSize: '2K',
+    },
+    imageInputLimits: {
+      encoding: 'data-url',
+      formats: ['png', 'jpeg', 'webp'],
+      maxBytes: 10 * 1024 * 1024,
+      maxTotalBytes: 40 * 1024 * 1024,
+      minEdge: 15,
+      maxPixels: 36_000_000,
+      maxAspectRatio: 16,
     },
     profile: SEEDREAM_PROFILE,
     imageOutput: { delivery: 'inline', allowedRemoteHosts: [] },
@@ -80,13 +92,13 @@ function seedanceSpec(
 }
 
 const specs = [
-  seedreamSpec('doubao-seedream-4-0-250828', 'Seedream 4.0'),
-  seedreamSpec('doubao-seedream-4-5-251128', 'Seedream 4.5'),
-  seedreamSpec('doubao-seedream-5-0-lite-260128', 'Seedream 5.0 Lite'),
-  seedreamSpec('doubao-seedream-5-0-260128', 'Seedream 5.0 Pro'),
+  seedreamSpec('doubao-seedream-4-0-250828', 'Seedream 4.0', 14),
+  seedreamSpec('doubao-seedream-4-5-251128', 'Seedream 4.5', 14),
+  seedreamSpec('doubao-seedream-5-0-lite-260128', 'Seedream 5.0 Lite', 14),
+  seedreamSpec('doubao-seedream-5-0-260128', 'Seedream 5.0 Pro', 10),
   // Ark's 2026-09 release notes: same capabilities as 5.0 Pro, faster and
   // cheaper. Not yet exercised against a live ARK key.
-  seedreamSpec('doubao-seedream-5-0-flash-260915', 'Seedream 5.0 Flash'),
+  seedreamSpec('doubao-seedream-5-0-flash-260915', 'Seedream 5.0 Flash', 10),
   seedanceSpec('doubao-seedance-1-5-pro-251215', 'Seedance 1.5 Pro'),
   seedanceSpec('doubao-seedance-2-0-260128', 'Seedance 2.0'),
   seedanceSpec('doubao-seedance-2-0-fast-260128', 'Seedance 2.0 Fast'),

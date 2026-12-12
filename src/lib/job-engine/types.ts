@@ -1,3 +1,6 @@
+import type { AnnotationSet } from '../image-edit/contract';
+import type { GenerationInput, GenerationInputView } from '../generation-input';
+export type { GenerationInput, GenerationInputView } from '../generation-input';
 import type {
   ProviderDiagnostic,
   ProviderId,
@@ -24,7 +27,9 @@ export type SubmitGenerationParams = {
   negativePrompt?: string | null;
   seed?: number | null;
   quality?: string | null;
-  referenceImages?: string[] | null;
+  inputs?: GenerationInput[];
+  roleNote?: boolean;
+  annotations?: AnnotationSet;
   providerOptions?: Record<string, unknown> | null;
 };
 
@@ -36,11 +41,14 @@ export type GenerationStatus =
   | 'cancelled';
 
 export type JobView = {
+  sentPrompt?: string;
   id: string;
   provider: ProviderId;
   model: string;
   status: GenerationStatus;
   error?: {
+    inputNumber?: number;
+    annotationNumber?: number;
     code: string;
     message: string;
     retryable: boolean;
@@ -84,6 +92,8 @@ export type VideoView = {
 };
 
 export type GenerationView = {
+  annotations?: AnnotationSet;
+  inputs: GenerationInputView[];
   id: string;
   sessionId: string;
   projectId: string;

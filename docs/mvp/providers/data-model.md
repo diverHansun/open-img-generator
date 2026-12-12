@@ -38,7 +38,7 @@
 
 - 无独立身份，不可变
 - 每次 submit/poll 产生新实例
-- 可安全序列化用于日志或测试断言
+- 日志使用脱敏字段；图片字节和 data URL 不得写入日志
 
 ---
 
@@ -47,24 +47,31 @@
 ### 3.1 ProviderId
 
 ```
-type ProviderId = "fal" | "zenmux" | "siliconflow" | "zhipu" | "doubao" | "qwen" | "kling"
+type ProviderId = "fal" | "zenmux" | "siliconflow" | "doubao" | "qwen" | "openai" | "openrouter" | "google" | "xai"
 ```
-
-当前已实现 `"fal"`、`"zenmux"`、`"siliconflow"`、`"zhipu"`、`"doubao"`、`"qwen"` 与 `"kling"`。Kling 使用独立 Kling API 和 Bearer key，不复用 DashScope。
 
 ### 3.2 ProviderMode
 
 生成模式枚举，描述"这次请求要做什么类型的生成"：
 
 ```
-type ProviderMode = "text-to-image" | "image-to-image"
+type ProviderMode = "text-to-image" | "image-to-image" | "text-to-video"
 ```
 
-当前已实现的首跑模型均支持 `text-to-image`；Doubao 与 Kling 另外声明了参考图图生图能力。API 通过统一的 `referenceImages` 参数传入参考图，adapter 再按厂商限制翻译。
+模型目录中的 `capabilities.imageInput` 公开最大输入张数、可选的图生图出图张数上限和 `regionControl`。声明图生图 mode 的模型必须同时声明该能力及私有 `imageInputLimits`，三者由 `defineProviderModelSpecs` 校验。派发通过 `getModelSpec(provider, model)` 取得编码方式、格式、字节预算与像素约束；目录接口只投影公开能力。
+
+| 接入 | 输入张数上限 | 传输 |
+|---|---|---|
+| Seedream 4.0 / 4.5 / 5.0 Lite，5.0 Pro / Flash | 前三款 14，后两款 10 | Ark `image[]` |
+| OpenAI GPT Image 2.5 / 2.6 四款 | 16 | JSON edits 的 `images[].image_url` |
+| OpenRouter 12 款 | GPT 16、Nano Banana 14、Grok 与 MAI 5、Qwen / FLUX / Muse 10 | `input_references[].image_url.url` |
+| Google Nano Banana 2.1、3.1 Flash、3 Pro | 14 | 图像 `inlineData` 排在文字之前；Lite 仅支持文生图 |
+
+OpenAI 与 OpenRouter 每张 data URL 的本地预算为 10 MiB（含前缀与 Base64）；上游整个请求体的上限待核实。Google 编码后的总图片预算为 20,000,000 字节减 256 KiB，按输入张数平分，为 prompt 和 JSON 留空间。OpenRouter FLUX 限 16,777,216 像素且短边至少 256 px；准备阶段只缩小，短边不足时以 `INPUT_IMAGE_INVALID` 终结任务，服务商未被调用。公开 `regionControl: 'markup'` 的只有 OpenAI 四款和 OpenRouter GPT 2.6 两款，这六个模型已接入标注图层。
 
 ### 3.3 NormalizedRequest
 
-上层（job-engine）传入 providers 的统一请求体。**全部为运行时 Value Object**：随 `submit()` / `poll()` 调用存在，providers 与 db 均不对这些字段做持久化（`prompt` 由 job-engine 在写库时单独存入 `generations.prompt`）。
+job-engine 在派发时组装此请求，交给 adapter 的 `submit()`。原始 prompt 保存在 `generations.prompt`，图生图的实际发送文本保存在 `generation_jobs.sent_prompt`。准备好的输入图与标注图层只在内存中传递。
 
 | 字段 | 含义 | MVP |
 |------|------|-----|
@@ -76,7 +83,8 @@ type ProviderMode = "text-to-image" | "image-to-image"
 | `count` | 请求生成张数 | 可选，默认 1，受 capabilities.maxCount 约束 |
 | `negativePrompt` | 负向提示词 | 可选，capabilities 声明是否支持 |
 | `seed` | 随机种子 | 可选，capabilities 声明是否支持 |
-| `referenceImages` | 参考图 URL/裸 Base64 列表（图生图用） | 可选；`image-to-image` 至少一张 |
+| `regionControlData` | 可选的 `{ kind: "markup", layer: InputImage }` | 派发时按目标主图最终宽高编译的透明 PNG |
+| `inputImages` | 有序的 `{ bytes: Buffer, contentType, width, height }` | 派发时构造，字节仅存在内存 |
 | `providerOptions` | 厂商特技透传（松散键值） | 可选 |
 
 **尺寸解析优先级**: `width`+`height` > `aspectRatio` > capabilities 默认值。adapter 负责翻译为厂商各自的尺寸字段（如 fal 的 `image_size`、zenmux 的 `size`）。
@@ -96,8 +104,8 @@ type SubmitResult =
 
 | kind | 含义 | 适用厂商 |
 |------|------|----------|
-| `sync` | 当场完成；ZenMux/豆包优先内联 Base64，SiliconFlow/智谱返回临时 URL，Qwen/Wan 返回 choices 中的图片 URL | zenmux、siliconflow、zhipu、doubao、qwen（Qwen sync 与 Wan 标准版） |
-| `async` | 任务已提交，需后续 poll | fal、qwen（仅 Wan Pro）、kling |
+| `sync` | 当场完成；ZenMux/豆包优先内联 Base64，SiliconFlow 返回临时 URL，Qwen/Wan 返回 choices 中的图片 URL | zenmux、siliconflow、doubao、qwen 的同步模型，以及 OpenAI、Google、xAI、OpenRouter 图像模型 |
+| `async` | 任务已提交，需后续 poll | 例如 fal、Wan Pro 和 Seedance 视频 |
 | `failed` | 单次调用失败（含超时、4xx、5xx） | 全部 |
 
 ### 3.5 JobHandle
@@ -114,7 +122,7 @@ async 厂商的任务句柄，providers 内部结构，job-engine 原样存储�
 | `cancelUrl` | 取消 URL | submit 响应的 `cancel_url`（仅 exact-origin 后持久化） | `null`（当前官方 HTTP 接口未提供取消调用） |
 | `submittedAt` | 提交时间（ISO 8601） | 本地记录 | 本地记录 |
 
-Kling 映射：`externalId=data.task_id`，`statusUrl/responseUrl=/v1/images/generations/:taskId`，`cancelUrl=null`。Qwen/Kling 的 poll 每次都从已校验的 base URL 与编码后的 `externalId` 重建，因此旧数据库中的 URL 不可把 Bearer credential 导向其他 host。
+Qwen 的 poll 每次都从已校验的 base URL 与编码后的 `externalId` 重建，因此旧数据库中的 URL 不可把 Bearer credential 导向其他 host。
 
 job-engine 将 handle 序列化存入 `generation_jobs.provider_handle`（JSON），不在 providers 模块持久化。
 
@@ -272,7 +280,7 @@ GPT Image 1 和 1.5 支持 `auto`、`1024x1024`、`1536x1024`、`1024x1536`；�
 
 **扇出交集提示**: fal ∩ zenmux 的公开比目前主要为 `1:1`。web-ui 多选两模型时宽高比选项取交集；服务端仍按每 target 校验。
 
-### siliconflow / Kwai-Kolors/Kolors、Tongyi-MAI/Z-Image-Turbo
+### SiliconFlow / Z-Image、Z-Image Turbo、MOSS-Image
 
 | 字段 | 值 |
 |------|-----|
@@ -281,11 +289,11 @@ GPT Image 1 和 1.5 支持 `auto`、`1024x1024`、`1536x1024`、`1024x1536`；�
 | maxCount | 1（当前同步 job-engine 约束；厂商 batch 能力暂不向上暴露） |
 | supportedSizes | `["1024x1024", "960x1280", "768x1024", "720x1440", "720x1280"]` |
 | supportedAspectRatios | `["1:1", "3:4", "1:2", "9:16"]` |
-| supportsNegativePrompt | true |
+| supportsNegativePrompt | 仅 Z-Image 为 true |
 | supportsSeed | true |
 | defaultSize | `"1024x1024"` |
 
-Kolors profile 允许 `batch_size`；Z-Image Turbo profile 明确禁止发送该 Kolors 专属字段。当前产品仍统一限制同步模型 `maxCount=1`。`Tongyi-MAI/Z-Image` 在真实密钥完成产品链路探测前不进入公开目录。
+三款模型的 `maxCount` 均为 1，均不发送 `batch_size`。Z-Image 支持负向词，Z-Image Turbo 与 MOSS-Image 只发送声明的尺寸与 seed。
 
 #### SiliconFlow 公开比 → image_size 映射（adapter 内部）
 
@@ -296,37 +304,22 @@ Kolors profile 允许 `batch_size`；Z-Image Turbo profile 明确禁止发送该
 | `1:2` | `720x1440` |
 | `9:16` | `720x1280` |
 
-### zhipu / glm-image
-
-| 字段 | 值 |
-|------|-----|
-| protocol | `sync` |
-| modes | `["text-to-image"]` |
-| maxCount | 1 |
-| supportedSizes | `["1280x1280", "1568x1056", "1056x1568", "1472x1088", "1088x1472", "1728x960", "960x1728"]` |
-| supportedAspectRatios | `["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16"]` |
-| supportsNegativePrompt | false |
-| supportsSeed | false |
-| defaultSize | `"1280x1280"` |
-
-智谱 adapter 固定使用 `quality="hd"` 与 `watermark_enabled=true`，`user_id` 从 `ZHIPU_USER_ID` 读取，单用户默认值为 `local-user`。
-
-### doubao / Seedream 4.0、4.5、5.0 Lite
+### doubao / Seedream
 
 | 字段 | 值 |
 |------|-----|
 | protocol | `sync` |
 | modes | `["text-to-image", "image-to-image"]` |
-| maxCount | 1（当前同步 job-engine 约束） |
+| maxCount | 1（Seedream 模型声明） |
 | supportedSizes | `["2K", "4K"]` |
 | supportedAspectRatios | `["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16"]` |
 | supportsNegativePrompt | false |
 | supportsSeed | true |
 | defaultSize | `"2K"` |
 
-Doubao adapter 使用独立 Ark API（默认 `https://ark.cn-beijing.volces.com/api/v3`），文生图/图生图统一提交 `images/generations`；`referenceImages` 映射为 `image[]`，当前默认关闭组图并优先请求内联 Base64，仍兼容 URL fallback。
+Doubao adapter 使用独立 Ark API（默认 `https://ark.cn-beijing.volces.com/api/v3`），文生图/图生图统一提交 `images/generations`；`inputImages` 映射为 `image[]`，当前默认关闭组图并优先请求内联 Base64，仍兼容 URL fallback。
 
-当前 ModelSpec ID 为 `doubao-seedream-4-0-250828`、`doubao-seedream-4-5-251128`、`doubao-seedream-5-0-260128`；三者首批保持单张、非流式、`sequential_image_generation=disabled`，优先请求 `b64_json` 立即落盘。
+Seedream 五款均单张输出、非流式，设置 `sequential_image_generation=disabled`，优先请求 `b64_json`。
 
 ### qwen / Qwen Image 与 Wan 2.7 Image
 

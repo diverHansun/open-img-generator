@@ -457,6 +457,14 @@ export function createApiClient(fetcher: FetchLike = fetch) {
         listUrl('/api/favorites', query),
         requestInitWithSignal(options),
       ),
+    pinImage: async (imageId: string) => {
+      try {
+        await requestEmpty(fetcher, `/api/images/${encodeURIComponent(imageId)}/pin`, { method: 'POST' });
+      } catch (error) {
+        if (!shouldRelayImageFromBrowser(error)) throw error;
+        await relayBrowserImageBytes(fetcher, imageId);
+      }
+    },
     addFavorite: (imageId: string) => favoriteRequest(fetcher, imageId),
     addFavoriteWithBrowserFallback: async (imageId: string) => {
       try {

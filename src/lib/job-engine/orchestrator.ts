@@ -4,10 +4,12 @@ import { eq } from 'drizzle-orm';
 
 import {
   admitGenerationWithJobs,
+  getGenerationAnnotations,
   getGenerationByClientRequestId,
   getGenerationWithJobsAndImages,
   getImageAvailability,
   listFavoriteImageIds,
+  listGenerationInputs,
   requestGenerationCancellation,
   deleteGenerationForHistory,
   sessions,
@@ -22,23 +24,30 @@ import {
   ValidationError,
 } from '../errors';
 import { assertStorageWritable, removeStoredFile } from '../storage';
+import type { AnnotationSet } from '../image-edit/contract';
+import { composeAnnotationNote } from '../image-edit';
 import * as prompt from '../prompt';
 import { getById } from '../providers';
-import type { NormalizedRequest, ProviderCapabilities } from '../providers';
+import type { ProviderCapabilities } from '../providers';
 import { toSafeJobError } from './job-error';
 import { advance, cleanupStagedResultSnapshot } from './lifecycle';
-import { prepareGenerationIdempotency } from './idempotency';
+import { hashGenerationPayload, normalizeClientRequestId } from './idempotency';
 import {
+  ANNOTATED_SNAPSHOT_VERSION,
   createRequestSnapshot,
+  type QueuedRequest,
   REQUEST_SNAPSHOT_VERSION,
 } from './request-snapshot';
 import type {
+  GenerationInput,
   GenerationStatus,
   GenerationTarget,
   GenerationView,
   SubmitGenerationParams,
 } from './types';
-import { validate } from './validator';
+import { readQueuedRequest } from './dispatch-request';
+import { closestAspectRatio, mainDimensions } from './inputs';
+import { submissionAnnotations, validate } from './validator';
 
 export type SubmitResult = {
   generationId: string;
@@ -60,6 +69,8 @@ async function advanceJobsInBatches(
     await Promise.allSettled(
       jobs
         .slice(offset, offset + DETAIL_ADVANCE_BATCH_SIZE)
+        .filter(job => job.phase !== 'queued' || job.providerHandle ||
+          (job.requestSnapshotVersion !== ANNOTATED_SNAPSHOT_VERSION && !readQueuedRequest(job)?.inputs?.length))
         .map((job) => advance(job, client)),
     );
   }
@@ -69,28 +80,35 @@ function buildNormalizedRequest(
   params: SubmitGenerationParams,
   processedPrompt: string,
   capabilities: ProviderCapabilities,
-): NormalizedRequest {
+  inputs: GenerationInput[],
+  main: Awaited<ReturnType<typeof mainDimensions>>,
+): QueuedRequest {
   return {
     prompt: processedPrompt,
     mode: params.mode,
     width: params.width ?? undefined,
     height: params.height ?? undefined,
-    aspectRatio: params.aspectRatio ?? undefined,
+    aspectRatio: params.aspectRatio ?? (params.width == null && params.height == null
+      ? closestAspectRatio(main, capabilities.supportedAspectRatios) : undefined),
     count: params.count ?? undefined,
     negativePrompt: params.negativePrompt ?? undefined,
     seed: capabilities.supportsSeed ? params.seed ?? undefined : undefined,
     quality: params.quality ?? undefined,
-    referenceImages: params.referenceImages ?? undefined,
+    ...(inputs.length ? { inputs } : {}),
     providerOptions: params.providerOptions ?? undefined,
   };
 }
 
 function buildDurableJobs(
   params: SubmitGenerationParams,
-  processedPrompt: string,
+  annotations: AnnotationSet | undefined,
   generationId: string,
   now: string,
+  inputs: GenerationInput[],
+  main: Awaited<ReturnType<typeof mainDimensions>>,
 ) {
+  const mainPrompt = prompt.process(params.prompt);
+  const roleNote = inputs.length && params.roleNote !== false ? prompt.buildRoleNote(inputs) : undefined;
   return params.targets.map((target) => {
     const provider = getById(target.provider);
     const capabilities = provider?.capabilities.get(target.model);
@@ -100,6 +118,15 @@ function buildDurableJobs(
     if (!provider || !capabilities) {
       throw new ValidationError('Provider configuration changed during admission');
     }
+    const regionControlKind = annotations ? capabilities.imageInput?.regionControl : undefined;
+    if (annotations && !regionControlKind) throw new ValidationError('Region control changed during admission');
+    const processedPrompt = prompt.composeSentPrompt({
+      main: mainPrompt, roleNote,
+      annotationNote: annotations && regionControlKind ? composeAnnotationNote(annotations, regionControlKind) : undefined,
+    });
+    const version = regionControlKind ? ANNOTATED_SNAPSHOT_VERSION : REQUEST_SNAPSHOT_VERSION;
+    const request = buildNormalizedRequest(params, processedPrompt, capabilities, inputs, main);
+    if (regionControlKind) request.regionControlKind = regionControlKind;
     return {
       id: randomUUID(),
       generationId,
@@ -107,10 +134,9 @@ function buildDurableJobs(
       model: target.model,
       status: 'pending' as const,
       phase: 'queued' as const,
-      requestSnapshot: createRequestSnapshot(
-        buildNormalizedRequest(params, processedPrompt, capabilities),
-      ),
-      requestSnapshotVersion: REQUEST_SNAPSHOT_VERSION,
+      requestSnapshot: createRequestSnapshot(request, version),
+      sentPrompt: inputs.length ? processedPrompt : undefined,
+      requestSnapshotVersion: version,
       attemptCount: 0,
       nextPollAt: now,
       createdAt: now,
@@ -128,8 +154,12 @@ export async function submitGeneration(
   params: SubmitGenerationParams,
   ctx: OrchestratorContext,
 ): Promise<SubmitResult> {
-  const { clientRequestId, requestHash } = prepareGenerationIdempotency(params);
+  const clientRequestId = normalizeClientRequestId(params?.clientRequestId);
   const existing = getGenerationByClientRequestId(clientRequestId, ctx.db);
+  // Compare replays using the original payload. For new intents, reject oversized
+  // annotations before canonicalization copies their point arrays.
+  const annotations = existing ? undefined : submissionAnnotations(params.annotations);
+  const requestHash = hashGenerationPayload(params);
   if (existing) {
     if (existing.requestHash !== requestHash) {
       throw new IdempotencyKeyReusedError(
@@ -143,18 +173,20 @@ export async function submitGeneration(
     };
   }
 
-  validate(params, { db: ctx.db });
+  const inputs = validate(params, ctx, annotations);
+  const main = await mainDimensions(inputs, params.sessionId, ctx.db);
   const now = new Date().toISOString();
   const generationId = randomUUID();
-  const processedPrompt = prompt.process(params.prompt);
-  const jobs = buildDurableJobs(params, processedPrompt, generationId, now);
+  const jobs = buildDurableJobs(params, annotations, generationId, now, inputs, main);
   const firstTarget = params.targets[0]!;
   const mediaKind = getById(firstTarget.provider)?.capabilities.get(firstTarget.model)?.mediaKind ?? 'image';
   const admission = admitGenerationWithJobs(
     {
       id: generationId,
       sessionId: params.sessionId,
-      prompt: processedPrompt,
+      prompt: params.prompt,
+      inputs,
+      annotations,
       status: 'pending',
       mediaKind,
       clientRequestId,
@@ -261,6 +293,7 @@ function toGenerationView(
     .where(eq(sessions.id, generation.sessionId))
     .get();
   if (!session) throw new NotFoundError(`Session not found: ${generation.sessionId}`);
+  const annotations = getGenerationAnnotations(generation.id, client);
   const favoriteImageIds = listFavoriteImageIds(
     generation.images.map((image) => image.id),
     client,
@@ -274,6 +307,8 @@ function toGenerationView(
     mediaKind: generation.mediaKind as 'image' | 'video',
     createdAt: generation.createdAt,
     updatedAt: generation.updatedAt,
+    ...(annotations && { annotations }),
+    inputs: listGenerationInputs(generation.id, client),
     jobs: generation.jobs.map((job) => {
       const error = toSafeJobError(job.error);
       const waitingForProvider =
@@ -287,6 +322,7 @@ function toGenerationView(
         model: job.model,
         status: job.status as GenerationStatus,
         error,
+        ...(job.sentPrompt != null ? { sentPrompt: job.sentPrompt } : {}),
         ...(waitingForProvider
           ? {
               waitingForProvider: true,

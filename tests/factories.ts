@@ -1,3 +1,4 @@
+import type { AnnotationSet } from '../src/lib/image-edit/contract';
 import type {
   NormalizedRequest,
   ProviderImageRef,
@@ -61,4 +62,12 @@ export function makeProviderCapabilities(
     defaultSize: 'square_hd',
     ...overrides,
   };
+}
+
+export function makeAnnotationSet(): AnnotationSet {
+  return { version: 1, items: [
+    { kind: 'point', x: 0.42, y: 0.31, comment: '把杯子换成红色' },
+    { kind: 'box', x: 0.1, y: 0.62, width: 0.35, height: 0.12, comment: '去掉这行文字' },
+    { kind: 'brush', strokeWidth: 0.01, strokes: [{ points: [0.6, 0.2, 0.62, 0.21, 0.65, 0.24] }] },
+  ] };
 }

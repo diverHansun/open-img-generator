@@ -79,7 +79,7 @@ describe('DoubaoProvider', () => {
 
     await provider.submit(
       makeNormalizedRequest({
-        referenceImages: ['https://example.com/ref.png'],
+        inputImages: [{ bytes: Buffer.from('hello'), contentType: 'image/png', width: 8, height: 4 }],
         providerOptions: { guidance_scale: 6, model: 'ignored' },
       }),
       'doubao-seedream-4-0-250828',
@@ -87,7 +87,7 @@ describe('DoubaoProvider', () => {
 
     const [, init] = vi.mocked(global.fetch).mock.calls[0] ?? [];
     const body = JSON.parse(init?.body as string);
-    expect(body.image).toEqual(['https://example.com/ref.png']);
+    expect(body.image).toEqual(['data:image/png;base64,aGVsbG8=']);
     expect(body.guidance_scale).toBe(6);
     expect(body.model).toBe('doubao-seedream-4-0-250828');
   });
@@ -164,6 +164,43 @@ describe('DoubaoProvider', () => {
     expect(JSON.parse(String(init?.body))).toEqual({
       model: 'doubao-seedance-1-5-pro-251215',
       content: [{ type: 'text', text: 'A cat wearing a space helmet --ratio 9:16' }],
+    });
+  });
+
+  it.each(['SensitiveContentDetected', { code: 'SensitiveContentDetected' }])(
+    'classifies Seedance task error %o as a content-policy failure',
+    async (error) => {
+      mockFetch({ status: 'failed', error });
+
+      const result = await provider.poll(makeJobHandle({
+        providerId: 'doubao',
+        model: 'doubao-seedance-2-0-fast-260128',
+        externalId: 'seedance-task-1',
+      }));
+
+      expect(result).toMatchObject({
+        status: 'failed',
+        error: { diagnostic: { category: 'content_policy', providerCode: 'SensitiveContentDetected' } },
+      });
+    },
+  );
+
+  it.each([
+    ['Error', 'connection reset', 'PROVIDER_ERROR', 'provider_unavailable'],
+    ['TimeoutError', 'request timed out', 'TIMEOUT', 'request_timeout'],
+    ['AbortError', 'request aborted', 'TIMEOUT', 'request_timeout'],
+  ])('distinguishes a fetch %s from other polling failures', async (name, message, code, category) => {
+    global.fetch = vi.fn().mockRejectedValue(Object.assign(new Error(message), { name }));
+
+    const result = await provider.poll(makeJobHandle({
+      providerId: 'doubao',
+      model: 'doubao-seedance-2-0-fast-260128',
+      externalId: 'seedance-task-1',
+    }));
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      error: { code, retryable: true, disposition: 'unknown', diagnostic: { category } },
     });
   });
 

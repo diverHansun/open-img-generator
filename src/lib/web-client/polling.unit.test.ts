@@ -3,6 +3,7 @@ import { areAllJobsTerminal } from './polling';
 import type { GenerationView } from './types';
 
 const pending: GenerationView = {
+  inputs: [],
   id: 'gen-1', sessionId: 'session-1', projectId: 'project-1', prompt: 'A cat', status: 'pending',
   createdAt: '2026-07-15T00:00:00.000Z', updatedAt: '2026-07-15T00:00:00.000Z',
   jobs: [{ id: 'job-1', provider: 'fal', model: 'fal-ai/flux/schnell', status: 'pending' }],

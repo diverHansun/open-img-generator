@@ -33,7 +33,7 @@
 | `background` | `auto` / `transparent` / `opaque` |
 | `output_compression` | 0–100 |
 | `seed` | 部分模型支持 |
-| `input_references` | 参考图数组（图生图，Branch 1 Stage 1d 接入），每项形态为 `{ "type": "image_url", "image_url": { "url": "<data URL>" } }`（与 OpenAI 直连的外层结构不同，不可共用） |
+| `input_references` | 参考图数组（图生图，已接入），每项形态为 `{ "type": "image_url", "image_url": { "url": "<data URL>" } }`（与 OpenAI 直连的外层结构不同，不可共用） |
 | `markup` | 顶层标注引导图层（Branch 2 Stage 2c 接入），形态为 `{ "type": "image_url", "image_url": { "url": "<透明 PNG data URL>" } }`；GPT Image 2.6 按官方 Image API 指南支持（发现接口未单列 `markup`，以授权实测 LIVE-1 为准） |
 | `provider` | 路由控制：`only`、`order`、`ignore`、`sort`、`allow_fallbacks`、`options` |
 
@@ -90,7 +90,7 @@
 
 | 模型 slug | `maxImages` | 区域控制 / 补充限制 |
 |---|---:|---|
-| `openai/gpt-image-2.6-sunburst`、`openai/gpt-image-2.6-flare` | 16 | 支持 `markup`（官方指南确认，LIVE-1 实测验收） |
+| `openai/gpt-image-2.6-sunburst`、`openai/gpt-image-2.6-flare` | 16 | 支持 `markup`（已接入并通过 MSW 契约验收，LIVE-1 待授权） |
 | `openai/gpt-image-2.5-sunburst`、`openai/gpt-image-2.5-flare` | 16 | 本期不声明 `markup` |
 | `google/gemini-nano-banana-2.1` | 14 | — |
 | `x-ai/grok-imagine-image-2.0` | 5 | — |
@@ -105,9 +105,11 @@
 
 模型页显示在售（$0.01/张，P50 延迟约 17 秒，可用率 99%），介绍为"先推理再出图"的 agent 型生图模型，支持文生图、编辑、多图合成。但发现接口里它的 `supported_parameters` 为空，端点详情返回的 `endpoints` 也是空数组，**没有声明任何可调参数**。
 
-本项目对它只发送 `model` 和 `prompt`，不传比例、数量和质量，比例由模型自己决定。等 OpenRouter 补齐参数声明后再放开。
+当前文生图发送 `model` 和 `prompt`；图生图另传最多 10 个 `input_references`。
 
 ## 本项目接入取舍
+
+本应用将每张编码后的 data URL 限在 10 MiB。上游对整个 JSON 请求体的大小限制仍待核实。
 
 - 能力表静态写死，不在运行时拉取模型目录；
 - 2.6 两个模型于 2026-11-09 按发现接口补充；

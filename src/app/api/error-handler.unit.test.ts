@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   IdempotencyKeyReusedError,
+  FieldValidationError,
   SchemaNotReadyError,
   StorageError,
   ValidationError,
@@ -31,6 +32,18 @@ describe('API error handler', () => {
         requestId: 'request-1234',
       },
     });
+  });
+
+  it('redacts field validation text and exposes only safe identifiers and positive numbers', async () => {
+    const details = { inputNumber: 3, annotationNumber: -1, field: 'inputs', reason: 'unavailable', extra: 'private' };
+    const response = handleApiError(new FieldValidationError('private path', details), {
+      structured: true, requestId: 'request-1234',
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: {
+      code: 'VALIDATION_ERROR', message: 'Request validation failed', retryable: false,
+      requestId: 'request-1234', details: { inputNumber: 3, field: 'inputs', reason: 'unavailable' },
+    } });
   });
 
   it('whitelists schema details and filters unsafe identifiers', async () => {

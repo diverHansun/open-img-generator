@@ -136,7 +136,7 @@ sequenceDiagram
 
 ### 3.2 HTTP：详情
 
-`GenerationView.annotations?: AnnotationSet`。字段和请求里的结构相同，坐标是规范化后的值。
+`GenerationView.annotations?: AnnotationSet`。字段和请求里的结构相同，坐标是规范化后的值。无标注行时省略该字段。若存量标注的 JSON、版本或结构损坏，返回 500 `INTERNAL_ERROR`。
 
 ### 3.3 image-edit 对 job-engine 的接口（`index.ts`）
 
@@ -184,7 +184,7 @@ sequenceDiagram
 
 ### 3.7 project-export
 
-manifest 每个生成加 `annotations`（可选，结构同 §3.2）。
+导出服务按已完成生成的 ID 批量读取标注。ZIP 的 `history.json` 中每条生成可含 `annotations`，结构及缺省行为同 §3.2。存量标注损坏时，在发送 ZIP 前返回 500 `INTERNAL_ERROR`。
 
 ## 4. Data Ownership & Responsibility（数据归属与责任）
 
@@ -195,7 +195,7 @@ manifest 每个生成加 `annotations`（可选，结构同 §3.2）。
 | `generation_annotations` 行 | job-engine 在提交事务里写入 | 随生成删除 | 否 |
 | 标注说明 | 本模块 | 写进快照和 `sent_prompt` 后由 job-engine 管理 | 只负责内容 |
 | markup 图层 | 本模块，每次派发现画 | 用完即丢 | 负责内容和尺寸 |
-| 快照里的 `regionControl` | job-engine | 随快照在终态清空 | 否 |
+| 快照里的 `regionControlKind` | job-engine | 随快照在终态清空 | 否 |
 | 能力声明 `regionControl` | providers | providers | 否，只读 |
 | `generation_inputs` | job-engine（图生图） | 随生成删除；输入图被删时 ID 置空 | 否，只读 |
 | 标记样式常量 | 本模块契约层 | 本模块 | 是；前端只读 |

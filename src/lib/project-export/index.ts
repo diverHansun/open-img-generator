@@ -1,19 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import yazl from 'yazl';
 
 import {
   db,
   generationJobs,
   generations,
+  getAnnotationsByGeneration,
   images,
   projects,
   sessions,
   type DbClient,
-  type Image,
 } from '../db';
+import { listStoredGenerationInputs } from '../db/queries/generation-inputs';
+import type { AnnotationSet } from '../image-edit/contract';
+import type { GenerationInputView } from '../generation-input';
 import { ConflictError, NotFoundError } from '../errors';
 import { getStorageRoot } from '../storage';
 import { acquireCleanupLock, verifyStorageOwnership } from '../storage/ownership';
@@ -30,6 +33,8 @@ type ExportImage = Readonly<{
   availability: 'exported' | 'unavailable';
 }>;
 
+type ExportInput = Omit<GenerationInputView, 'url'> & Pick<ExportImage, 'file' | 'availability'>;
+
 type ExportGeneration = Readonly<{
   id: string;
   prompt: string;
@@ -40,8 +45,11 @@ type ExportGeneration = Readonly<{
     provider: string;
     model: string;
     status: string;
+    sentPrompt: string | null;
   }>;
   images: ReadonlyArray<ExportImage>;
+  inputs: ReadonlyArray<ExportInput>;
+  annotations?: AnnotationSet;
 }>;
 
 export type ProjectExportManifest = Readonly<{
@@ -83,7 +91,7 @@ function archiveDirectory(title: string | null, id: string, fallback: string): s
   return `${archiveSegment(title ?? '', fallback)}--${archiveId(id)}`;
 }
 
-function extensionForImage(image: Image): string {
+function extensionForImage(image: { storagePath: string | null; contentType: string | null }): string {
   const fromStoragePath = image.storagePath
     ? path.extname(image.storagePath).toLowerCase()
     : '';
@@ -95,13 +103,13 @@ function extensionForImage(image: Image): string {
     'image/jpeg': '.jpg',
     'image/webp': '.webp',
   };
-  return fromContentType[image.contentType.toLowerCase()] ?? '.bin';
+  return fromContentType[image.contentType?.toLowerCase() ?? ''] ?? '.bin';
 }
 
-function readableStoredFile(image: Image): string | null {
-  if (!image.storagePath || image.removedAt) return null;
+function readableStoredFile(storagePath: string | null): string | null {
+  if (!storagePath) return null;
   const root = getStorageRoot();
-  const absolutePath = path.resolve(root, image.storagePath);
+  const absolutePath = path.resolve(root, storagePath);
   const relative = path.relative(root, absolutePath);
   if (relative.startsWith('..') || path.isAbsolute(relative)) return null;
   try {
@@ -136,10 +144,9 @@ function buildSnapshot(
     : client
       .select()
       .from(generations)
-      .where(inArray(generations.sessionId, sessionIds))
+      .where(and(inArray(generations.sessionId, sessionIds), eq(generations.status, 'completed')))
       .orderBy(asc(generations.createdAt), asc(generations.id))
-      .all()
-      .filter((generation) => generation.status === 'completed');
+      .all();
   const generationIds = generationRows.map((generation) => generation.id);
   const jobRows = generationIds.length === 0
     ? []
@@ -177,57 +184,98 @@ function buildSnapshot(
 
   const root = archiveDirectory(project.title, project.id, 'project');
   const files: ArchiveFile[] = [];
+  const exportedPaths = new Map<string, string>();
+  // Index all output files first: an input can refer to a later session in archive order.
+  const exportedSessions = sessionRows.map((session) => {
+    const sessionDirectory = archiveDirectory(session.title, session.id, 'session');
+    return {
+      id: session.id,
+      title: session.title,
+      generations: (generationsBySession.get(session.id) ?? []).map((generation) => {
+        const generationDirectory = archiveDirectory(
+          generation.createdAt.replace(/[:.]/g, '-'),
+          generation.id,
+          'generation',
+        );
+        const exportImages: ExportImage[] = (imagesByGeneration.get(generation.id) ?? []).map(
+          (image) => {
+            const absolutePath = image.removedAt ? null : readableStoredFile(image.storagePath);
+            const archivePath = absolutePath
+              ? `${root}/${sessionDirectory}/${generationDirectory}/image-${String(image.index + 1).padStart(2, '0')}-${archiveId(image.id)}${extensionForImage(image)}`
+              : null;
+            if (absolutePath && archivePath) {
+              files.push({ absolutePath, archivePath });
+              exportedPaths.set(`generated:${image.id}`, archivePath);
+            }
+            return {
+              id: image.id,
+              index: image.index,
+              contentType: image.contentType,
+              width: image.width,
+              height: image.height,
+              sizeBytes: image.sizeBytes,
+              createdAt: image.createdAt,
+              file: archivePath,
+              availability: archivePath ? 'exported' : 'unavailable',
+            };
+          },
+        );
+        return {
+          id: generation.id,
+          prompt: generation.prompt,
+          createdAt: generation.createdAt,
+          updatedAt: generation.updatedAt,
+          jobs: (jobsByGeneration.get(generation.id) ?? []).map((job) => ({
+            id: job.id,
+            provider: job.provider,
+            model: job.model,
+            status: job.status,
+            sentPrompt: job.sentPrompt,
+          })),
+          images: exportImages,
+        };
+      }),
+    };
+  });
+
+  const annotationsByGeneration = getAnnotationsByGeneration(generationIds, client);
+  const inputsByGeneration = new Map<string, ExportInput[]>();
+  for (const input of listStoredGenerationInputs(generationIds, client)) {
+    const { generationId, number, role, source, id, width, height, removed } = input;
+    let file: string | null = null;
+    if (!removed && id && input.projectId === projectId) {
+      const key = `${source}:${id}`;
+      file = exportedPaths.get(key) ?? null;
+      if (!file) {
+        const absolutePath = readableStoredFile(input.storagePath);
+        if (absolutePath) {
+          file = `${root}/inputs/${source}-${archiveId(id)}${extensionForImage(input)}`;
+          files.push({ absolutePath, archivePath: file });
+          exportedPaths.set(key, file);
+        }
+      }
+    }
+    appendToMap(inputsByGeneration, generationId, {
+      number, role, source, id, width, height, removed: !!removed,
+      file, availability: file ? 'exported' : 'unavailable',
+    });
+  }
+
   const manifest: ProjectExportManifest = {
     format: 'open-image-generator-project-export/v1',
     exportedAt: new Date().toISOString(),
     project: { id: project.id, title: project.title },
-    sessions: sessionRows.map((session) => {
-      const sessionDirectory = archiveDirectory(session.title, session.id, 'session');
-      return {
-        id: session.id,
-        title: session.title,
-        generations: (generationsBySession.get(session.id) ?? []).map((generation) => {
-          const generationDirectory = archiveDirectory(
-            generation.createdAt.replace(/[:.]/g, '-'),
-            generation.id,
-            'generation',
-          );
-          const exportImages: ExportImage[] = (imagesByGeneration.get(generation.id) ?? []).map(
-            (image) => {
-              const absolutePath = readableStoredFile(image);
-              const archivePath = absolutePath
-                ? `${root}/${sessionDirectory}/${generationDirectory}/image-${String(image.index + 1).padStart(2, '0')}-${archiveId(image.id)}${extensionForImage(image)}`
-                : null;
-              if (absolutePath && archivePath) files.push({ absolutePath, archivePath });
-              return {
-                id: image.id,
-                index: image.index,
-                contentType: image.contentType,
-                width: image.width,
-                height: image.height,
-                sizeBytes: image.sizeBytes,
-                createdAt: image.createdAt,
-                file: archivePath,
-                availability: archivePath ? 'exported' : 'unavailable',
-              };
-            },
-          );
-          return {
-            id: generation.id,
-            prompt: generation.prompt,
-            createdAt: generation.createdAt,
-            updatedAt: generation.updatedAt,
-            jobs: (jobsByGeneration.get(generation.id) ?? []).map((job) => ({
-              id: job.id,
-              provider: job.provider,
-              model: job.model,
-              status: job.status,
-            })),
-            images: exportImages,
-          };
-        }),
-      };
-    }),
+    sessions: exportedSessions.map(session => ({
+      ...session,
+      generations: session.generations.map(generation => {
+        const annotations = annotationsByGeneration.get(generation.id);
+        return {
+          ...generation,
+          inputs: inputsByGeneration.get(generation.id) ?? [],
+          ...(annotations && { annotations }),
+        };
+      }),
+    })),
   };
   return { manifest, files, root };
 }
@@ -264,6 +312,7 @@ export function createProjectExportArchive(
     zip.outputStream.once('close', releaseLock);
     zip.outputStream.once('error', releaseLock);
 
+    zip.addEmptyDirectory(`${root}/inputs`);
     for (const session of manifest.sessions) {
       zip.addEmptyDirectory(`${root}/${archiveDirectory(session.title, session.id, 'session')}`);
     }

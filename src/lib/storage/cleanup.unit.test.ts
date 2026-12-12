@@ -83,6 +83,47 @@ describe('stored image cleanup', () => {
     return absolute;
   }
 
+  it('protects referenced files, deletes unused uploads after 24h, and expires only fully inactive old references', () => {
+    const { db, sqlite } = createTestDb();
+    try {
+      const now = new Date().toISOString();
+      const twoHoursAgo = new Date(Date.now() - 3_600_000 * 2).toISOString();
+      const add = sqlite.prepare(`INSERT INTO uploads
+        (id,project_id,storage_path,content_type,width,height,size_bytes,created_at)
+        VALUES (?,'default-project',?,'image/png',2,1,4,?)`);
+      for (const id of ['unused-old','unused-recent','old','shared','running','pending']) {
+        const file = writeFile(id + '.png');
+        fs.utimesSync(file, new Date(oldDate), new Date(oldDate));
+        add.run(id, id + '.png', id === 'unused-recent' ? twoHoursAgo : oldDate);
+      }
+      const generation = sqlite.prepare(`INSERT INTO generations
+        (id,session_id,prompt,status,created_at,updated_at) VALUES (?,'default-session','p',?,?,?)`);
+      const link = sqlite.prepare("INSERT INTO generation_inputs VALUES (?,?,'reference','uploaded',NULL,?)");
+      for (const id of ['old','new','running','pending']) {
+        generation.run(id, ['running','pending'].includes(id) ? id : 'completed', id === 'new' ? now : oldDate, now);
+      }
+      link.run('old',1,'old'); link.run('old',2,'shared'); link.run('new',1,'shared');
+      link.run('running',1,'running'); link.run('pending',1,'pending');
+      const exists = (id: string) => fs.existsSync(path.join(tempDir, id + '.png'));
+      expect(cleanupStoredImages({ db, retentionDays: 1, dryRun: true }))
+        .toMatchObject({ expiredImages: 0, expiredUploads: 2, deletedFiles: 0 });
+      expect(exists('unused-old')).toBe(true);
+      expect(exists('old')).toBe(true);
+      const first = cleanupStoredImages({ db, retentionDays: 0 });
+      expect(first).toMatchObject({ expiredImages: 0, expiredUploads: 1, deletedFiles: 1, deletedOrphans: 0, failures: 0 });
+      expect(sqlite.prepare("SELECT id FROM uploads WHERE id='unused-old'").get()).toBeUndefined();
+      expect(exists('unused-old')).toBe(false);
+      expect(exists('old')).toBe(true);
+      expect(cleanupStoredImages({ db, retentionDays: 1 }))
+        .toMatchObject({ expiredImages: 0, expiredUploads: 1, deletedFiles: 1 });
+      expect(exists('old')).toBe(false);
+      expect(sqlite.prepare("SELECT * FROM uploads WHERE id='old'").get()).toMatchObject({
+        width: 2, height: 1, removed_at: expect.any(String), removal_reason: 'retention_expired', storage_path: null,
+      });
+      for (const id of ['unused-recent','shared','running','pending']) expect(exists(id)).toBe(true);
+    } finally { sqlite.close(); }
+  });
+
   it('deletes old non-favorites and reconciles missing files', () => {
     const { db } = createTestDb();
     const existingPath = writeFile('2020/old.png');

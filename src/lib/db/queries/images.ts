@@ -74,7 +74,7 @@ export type PromoteRemoteImageParams = {
 export function getImageAvailability(
   image: Pick<Image, 'storagePath' | 'remoteUrl' | 'removedAt' | 'removalReason'>,
 ): ImageAvailability {
-  if (image.storagePath !== null || image.remoteUrl !== null) return 'available';
+  if (image.removedAt === null && (image.storagePath !== null || image.remoteUrl !== null)) return 'available';
   if (
     image.removalReason === 'retention_expired' ||
     image.removalReason === 'remote_expired' ||

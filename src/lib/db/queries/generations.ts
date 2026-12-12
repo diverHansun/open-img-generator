@@ -1,6 +1,10 @@
 import { and, asc, eq, gt, inArray, isNull, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { db, type DbClient } from '../client';
 import { generations, generationJobs, images, sessions, videos } from '../schema';
+import { insertGenerationInput, unavailableInput } from './generation-inputs';
+import { insertGenerationAnnotations } from './generation-annotations';
+import type { AnnotationSet } from '../../image-edit/contract';
+import type { GenerationInput } from '../../generation-input';
 import type { Generation, GenerationJob, Image, Video } from '../schema';
 
 export type GenerationStatus =
@@ -41,6 +45,7 @@ export type CreateGenerationJobParams = {
   model: string;
   status: GenerationStatus;
   phase?: GenerationJobPhase;
+  sentPrompt?: string;
   requestSnapshot?: string | null;
   requestSnapshotVersion?: number | null;
   resultSnapshot?: string | null;
@@ -79,6 +84,8 @@ export type GenerationWithJobsAndImages = Generation & {
 export type IdempotentCreateGenerationParams = CreateGenerationParams & {
   clientRequestId: string;
   requestHash: string;
+  inputs?: GenerationInput[];
+  annotations?: AnnotationSet;
 };
 
 export type GenerationAdmissionResult = {
@@ -113,6 +120,7 @@ function jobInsertValues(job: CreateGenerationJobParams) {
     providerHandle: null,
     error: null,
     phase: job.phase ?? defaultJobPhase(job.status),
+    sentPrompt: job.sentPrompt ?? null,
     requestSnapshot: job.requestSnapshot ?? null,
     requestSnapshotVersion: job.requestSnapshotVersion ?? null,
     resultSnapshot: job.resultSnapshot ?? null,
@@ -208,6 +216,9 @@ export function admitGenerationWithJobs(
 
   return client.transaction(
     (tx) => {
+      if (genParams.inputs?.length && !tx.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, genParams.sessionId)).get()) {
+        throw unavailableInput(genParams.inputs[0].number);
+      }
       const inserted = tx
         .insert(generations)
         .values({
@@ -253,6 +264,12 @@ export function admitGenerationWithJobs(
           jobParams.map(jobInsertValues),
         )
         .run();
+      for (const input of genParams.inputs ?? []) {
+        insertGenerationInput({ ...input, generationId: genParams.id }, tx);
+      }
+      if (genParams.annotations) {
+        insertGenerationAnnotations(genParams.id, genParams.annotations, genParams.createdAt, tx);
+      }
       tx.update(sessions)
         .set({ updatedAt: genParams.updatedAt })
         .where(eq(sessions.id, genParams.sessionId))

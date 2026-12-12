@@ -4,6 +4,8 @@ import {
   IdempotencyKeyReusedError,
   PayloadTooLargeError,
   ValidationError,
+  FieldValidationError,
+  UnsupportedMediaTypeError,
   NotFoundError,
   RateLimitError,
   AuthenticationError,
@@ -13,6 +15,7 @@ import {
   SchemaNotReadyError,
   DatabaseUnavailableError,
   ImageUnavailableError,
+  InvalidStoredAnnotationsError,
   GenerationNotDeletableError,
   OutcomeUnknownDeleteConfirmationRequiredError,
   StorageError,
@@ -149,6 +152,33 @@ function classifyApiError(err: unknown): StructuredApiError {
       status: 503,
     };
   }
+  if (err instanceof UnsupportedMediaTypeError) {
+    return {
+      code: 'UNSUPPORTED_MEDIA_TYPE', message: err.message, safeMessage: 'Unsupported image format',
+      retryable: false, status: 415,
+    };
+  }
+  if (err instanceof FieldValidationError) {
+    const details: SafeErrorDetails = {};
+    for (const key of ['inputNumber', 'annotationNumber'] as const) {
+      const value = err.details[key];
+      if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) details[key] = value;
+    }
+    const { field, reason } = err.details;
+    const identifier = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
+    if (typeof reason === 'string' && identifier.test(reason)) details.reason = reason;
+    if (typeof field === 'string') {
+      // An unknown property name comes from the caller. Expose only its known parent.
+      const path = reason === 'unknown_field' ? field.split('.', 1)[0] : field;
+      if (identifier.test(path) || /^strokes\[\d{1,2}\](?:\.points(?:\[\d{1,5}\])?)?$/.test(path)) {
+        details.field = path;
+      }
+    }
+    return {
+      code: 'VALIDATION_ERROR', message: err.message, safeMessage: 'Request validation failed',
+      retryable: false, status: 400, details,
+    };
+  }
   if (err instanceof ValidationError) {
     return {
       code: 'VALIDATION_ERROR',
@@ -230,6 +260,15 @@ function classifyApiError(err: unknown): StructuredApiError {
       retryable: false,
       status: 401,
       headers: { 'WWW-Authenticate': 'Bearer' },
+    };
+  }
+  if (err instanceof InvalidStoredAnnotationsError) {
+    return {
+      code: 'INTERNAL_ERROR',
+      message: 'Internal server error',
+      safeMessage: 'Internal server error',
+      retryable: false,
+      status: 500,
     };
   }
   return {

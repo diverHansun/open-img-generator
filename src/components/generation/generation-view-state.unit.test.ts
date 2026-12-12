@@ -9,6 +9,7 @@ function view(
   status: GenerationView['status'] = 'running',
 ): GenerationView {
   return {
+    inputs: [],
     id: 'generation-1',
     sessionId: 'session-1',
     projectId: 'project-1',

@@ -22,16 +22,17 @@
 1. **下载并存储**: 从远程 URL 下载图片内容，写入存储后端，返回 storagePath。
 2. **读取**: 根据 storagePath 提供文件内容（供 API 层返回图片二进制）。
 3. **路径生成**: 按约定规则生成唯一存储路径（如 `{year}/{month}/{uuid}.png`）。
+4. **保存上传原图**。按 25 MiB 限额流式写入，校验 PNG、JPEG、WebP 的完整性并报告 EXIF 摆正后的宽高，供 library 写入项目。空请求体返回 400，超限返回 413，格式不支持、流截断或解码失败返回 415。
+5. **执行生命周期清理**。孤儿判定覆盖 images、videos 和 uploads。已使用的上传按关联生成的年龄和状态清理，未使用的上传保留 24 小时。
 
 ---
 
 ## 3. Non-Duties（非职责）
 
 1. **不调用厂商 API**: 只下载 URL，不关心 URL 来源。
-2. **不管理图片元数据**: 宽高、contentType 等信息由 job-engine 写入 db。storage 只存文件。
-3. **不做图片处理**: 不压缩、不裁剪、不加水印。
-4. **执行图片生命周期清理**: `cleanupStoredImages()` 删除保留期外且未收藏的 DB 图片与文件，并按 grace period 清理孤儿文件；收藏图片保留。
-5. **不处理 HTTP 路由**: 图片的 HTTP 响应由 API 层调用 storage.getReadStream() 后返回。
+2. **业务元数据入库**。生成结果由 job-engine 入库，上传图由 library 入库。
+3. **保存用户原图**。上传时解码校验，派发时的摆正、缩放和转码由 media-input 负责。
+4. **不处理 HTTP 路由**: 图片的 HTTP 响应由 API 层调用 storage.getReadStream() 后返回。
 
 ---
 
