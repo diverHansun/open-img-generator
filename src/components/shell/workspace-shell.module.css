@@ -278,6 +278,25 @@
   transform: translateX(-50%);
 }
 
+/* While the image editor is open its panel owns the bottom: notices move to the top. */
+:global(body:has([data-image-editor-open])) .noticeStack {
+  top: 16px;
+  bottom: auto;
+}
+
+.noticeAction {
+  padding: 0 2px;
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.noticeAction:hover {
+  color: var(--accent-hover);
+}
+
 .noticeCard {
   padding: 6px 12px;
   border: 1px solid var(--glass-edge);
@@ -451,4 +470,44 @@
     transition: none;
     animation: none;
   }
+}
+
+/* A native select that reads as the last breadcrumb segment. */
+.modeSwitch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  color: var(--fg);
+}
+
+.modeSwitch select {
+  appearance: none;
+  padding: 2px 18px 2px 4px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+}
+
+.modeSwitch select:hover {
+  background: var(--pill);
+}
+
+.modeSwitch select:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.modeSwitch svg {
+  position: absolute;
+  right: 3px;
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+  pointer-events: none;
 }

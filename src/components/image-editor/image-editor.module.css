@@ -1,0 +1,707 @@
+/* W5: no window chrome. The page shows through frosted glass, the image is the
+   subject, and one light panel holds everything else. Light only. */
+.editor {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  overflow: hidden;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  outline: none;
+  animation: editor-in var(--duration-medium) var(--ease);
+}
+
+.title {
+  position: absolute;
+  z-index: 3;
+  top: 14px;
+  left: 16px;
+  margin: 0;
+  /* No bar: only the words get a faint frosted backing, legible over a zoomed dark image. */
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--glass-raised) 62%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  color: var(--fg-2);
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.topActions {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.iconButton {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--fg-2);
+  transition: background-color 120ms var(--ease), color 120ms var(--ease);
+}
+
+.iconButton:hover:not(:disabled) {
+  background: var(--pill);
+  color: var(--fg);
+}
+
+.iconButton[aria-pressed='true'] {
+  background: var(--pill-hover);
+  color: var(--fg);
+}
+
+.iconButton:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.iconButton svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Top-right controls float over the image once zoomed: each gets its own faint
+   frosted disc (no shared bar), like the narrow preview's close button. */
+.topActions .iconButton,
+.topActions .menuTrigger {
+  background: color-mix(in srgb, var(--glass-raised) 62%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+.topActions .iconButton:hover,
+.topActions .menuTrigger:hover {
+  background: var(--glass-raised);
+}
+
+/* Canvas */
+.canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.canvas[data-tool] {
+  cursor: crosshair;
+}
+
+.canvas[data-panning] {
+  cursor: grab;
+}
+
+.canvasImage {
+  position: absolute;
+  max-width: none;
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 40px rgba(20, 28, 42, 0.12);
+  pointer-events: none;
+  user-select: none;
+}
+
+.canvasMarkup {
+  position: absolute;
+  pointer-events: none;
+}
+
+.canvasMarkup svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Comment bubble: one line and ×, next to its mark. */
+.bubble {
+  position: absolute;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 3px 3px 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 10px;
+  background: var(--glass-raised);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 8px 24px rgba(20, 28, 42, 0.14);
+  cursor: auto;
+}
+
+.bubble input {
+  min-width: 0;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 13px;
+  outline: none;
+}
+
+.bubble input::placeholder {
+  color: var(--muted);
+}
+
+.bubbleDelete {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--muted);
+}
+
+.bubbleDelete:hover {
+  background: var(--pill);
+  color: var(--fg);
+}
+
+.bubbleDelete svg {
+  width: 14px;
+  height: 14px;
+}
+
+.bubbleNote {
+  grid-column: 1 / -1;
+  padding: 0 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.bubbleNote[data-error] {
+  color: var(--red);
+}
+
+/* Version strip: a column of thumbnails, no backing. */
+.versionDock {
+  position: absolute;
+  z-index: 2;
+  top: 56px;
+  bottom: 24px;
+  left: 24px;
+  pointer-events: none;
+}
+
+.versionDock[data-narrow] {
+  top: 48px;
+  right: 24px;
+  bottom: auto;
+}
+
+.versions {
+  display: flex;
+  max-height: 100%;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  overflow: hidden auto;
+  padding: 4px;
+  list-style: none;
+  pointer-events: auto;
+  scrollbar-width: none;
+}
+
+.versionDock[data-narrow] .versions {
+  flex-direction: row;
+  overflow: auto hidden;
+}
+
+.version,
+.versionWaiting,
+.versionFailed {
+  position: relative;
+  display: grid;
+  width: 80px;
+  height: 80px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border-radius: var(--radius-md);
+}
+
+.version {
+  overflow: hidden;
+}
+
+.version img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.version[aria-current='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.versionTag {
+  position: absolute;
+  bottom: 4px;
+  left: 6px;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.55), 0 1px 1px rgba(0, 0, 0, 0.35);
+}
+
+.versionWaiting,
+.versionFailed {
+  background: var(--pill);
+  color: var(--muted);
+}
+
+.versionFailed {
+  color: var(--red);
+  font-size: 18px;
+  font-weight: 700;
+  outline: none;
+}
+
+.versionFailed:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.versionFailed[aria-expanded='true'] {
+  background: var(--pill-hover);
+}
+
+/* Fixed to the viewport (placed by script), so the scrolling strip never clips it. */
+.versionPopover {
+  position: fixed;
+  z-index: 6;
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 10px;
+  background: var(--glass-raised);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 8px 24px rgba(20, 28, 42, 0.12);
+  color: var(--fg-2);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+}
+
+.versionPopover button {
+  justify-self: start;
+  padding: 2px 0;
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.versionPopover button:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* The one panel: three rows split by hairlines, no boxes inside. */
+.panelDock {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: 20px;
+  display: flex;
+  justify-content: center;
+  padding: 0 24px;
+  pointer-events: none;
+}
+
+.panel {
+  width: min(100%, 720px);
+  padding: 4px 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 16px;
+  background: var(--glass-raised);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 16px 48px rgba(20, 28, 42, 0.14), 0 2px 8px rgba(20, 28, 42, 0.05);
+  pointer-events: auto;
+}
+
+.panelRow {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 2px;
+}
+
+.toolDivider {
+  width: 1px;
+  height: 18px;
+  margin: 0 8px;
+  background: var(--line);
+}
+
+.toolHint {
+  min-width: 0;
+  margin-left: 8px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panelSpacer {
+  flex: 1;
+}
+
+.textButton {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.textButton:hover {
+  background: var(--pill);
+}
+
+.panelPrompt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 2px;
+  border-top: 1px solid var(--line-2);
+  border-bottom: 1px solid var(--line-2);
+}
+
+.panelPrompt textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 120px;
+  padding: 7px 0;
+  resize: none;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 13.5px;
+  line-height: 1.55;
+  outline: none;
+}
+
+.panelPrompt textarea::placeholder {
+  color: var(--muted);
+}
+
+.references {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 50%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reference {
+  position: relative;
+  width: 40px;
+  height: 40px;
+}
+
+.reference img {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.referenceNumber {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.55), 0 1px 1px rgba(0, 0, 0, 0.35);
+}
+
+.reference button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--glass-raised);
+  color: var(--fg-2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  opacity: 0;
+  transition: opacity 120ms var(--ease);
+}
+
+.reference:hover button,
+.reference button:focus-visible {
+  opacity: 1;
+}
+
+.reference button svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* Dropdowns: plain lists, a check for the chosen items. */
+.menu {
+  position: relative;
+}
+
+.menuTrigger {
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  gap: 4px;
+  max-width: 240px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 7px;
+  color: var(--fg-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.menuTrigger:hover {
+  background: var(--pill);
+  color: var(--fg);
+}
+
+.menuTrigger svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--muted);
+}
+
+.menuList {
+  position: absolute;
+  z-index: 6;
+  bottom: calc(100% + 6px);
+  left: 0;
+  min-width: 220px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 10px;
+  background: var(--glass-raised);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 12px 32px rgba(20, 28, 42, 0.14);
+}
+
+.topActions .menuList {
+  top: calc(100% + 6px);
+  right: 0;
+  bottom: auto;
+  left: auto;
+  min-width: 140px;
+}
+
+.menuOption {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  color: var(--fg);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.menuOption:hover:not(:disabled) {
+  background: var(--pill);
+}
+
+.menuOption:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.menuCheck {
+  display: grid;
+  width: 14px;
+  flex: none;
+  place-items: center;
+}
+
+.menuCheck svg {
+  width: 13px;
+  height: 13px;
+}
+
+.menuText {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.menuText small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.regionMark {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--muted);
+}
+
+.menuEmpty,
+.menuHeading {
+  margin: 0;
+  padding: 6px 8px 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.panelError {
+  min-width: 0;
+  max-width: 50%;
+  margin-right: 10px;
+  overflow: hidden;
+  color: var(--red);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.submit {
+  position: relative;
+}
+
+.submit [aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Why Generate is unavailable: on hover or keyboard focus only. */
+.reason {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  max-width: 220px;
+  padding: 5px 8px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 7px;
+  background: var(--glass-raised);
+  box-shadow: 0 6px 18px rgba(20, 28, 42, 0.1);
+  color: var(--fg-2);
+  font-size: 11.5px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms var(--ease);
+}
+
+.submit:hover .reason,
+.submit:focus-within .reason {
+  opacity: 1;
+}
+
+.spin {
+  width: 16px;
+  height: 16px;
+  animation: editor-spin 900ms linear infinite;
+}
+
+@keyframes editor-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes editor-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor,
+  .spin {
+    animation: none;
+  }
+}
+
+/* W4 read-only preview: the image and its markup on the page's glass. */
+.lightbox {
+  position: fixed;
+  z-index: 55;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 56px 24px 32px;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  outline: none;
+  animation: editor-in var(--duration-medium) var(--ease);
+}
+
+.lightboxTitle {
+  position: absolute;
+  top: 18px;
+  left: 24px;
+  margin: 0;
+  color: var(--fg-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.lightboxClose {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+}
+
+.lightboxFigure {
+  position: relative;
+  margin: 0;
+}
+
+.lightboxFigure img {
+  display: block;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100dvh - 88px);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 40px rgba(20, 28, 42, 0.12);
+}
+
+.lightboxMarkup {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lightbox {
+    animation: none;
+  }
+}

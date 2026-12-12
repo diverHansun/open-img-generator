@@ -5,6 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/components/i18n/locale-provider';
 import { GenerateCompose, type GenerateComposeProps } from './generate-compose';
 
+// Provider logos are presentation only; keep the model rows renderable under SSR.
+vi.mock('@/components/providers/provider-presentation', () => ({
+  ProviderMark: () => createElement('span'),
+}));
+
 // The canvas owns polling; these tests cover its composition with the editor.
 vi.mock('./generate-stage', () => ({
   GenerateStage: ({ generationId }: { generationId: string }) =>
@@ -14,6 +19,18 @@ vi.mock('./generate-stage', () => ({
 function render(overrides: Partial<GenerateComposeProps> = {}) {
   const props: GenerateComposeProps = {
     projectId: 'project',
+    mode: 'text-to-image',
+    input: {
+      draft: { images: [], mainKey: null, annotations: [], flash: null },
+      rejections: [],
+      blocker: null,
+      maxImages: 0,
+      onAddFiles: vi.fn(),
+      onImageAction: vi.fn(),
+      onFlashEnd: vi.fn(),
+    },
+    roleNote: true,
+    onRoleNoteChange: vi.fn(),
     sessions: [],
     activeSessionId: '',
     sessionBusy: false,
@@ -22,7 +39,7 @@ function render(overrides: Partial<GenerateComposeProps> = {}) {
     models: [],
     selectedKeys: new Set(),
     controls: {
-      aspectRatios: [], qualities: [], maxCount: 0, canSetSeed: false, canSetNegativePrompt: false,
+      aspectRatios: [], qualities: [], maxCount: 0, canSetSeed: false, canSetNegativePrompt: false, maxImages: 0,
     },
     prompt: 'Keep this draft',
     aspectRatio: '',
@@ -85,7 +102,7 @@ describe('unified generation workbench', () => {
   it('uses one count input without duplicate preset buttons and keeps range validation', () => {
     const html = render({
       controls: {
-        aspectRatios: ['1:1'], qualities: [], maxCount: 4, canSetSeed: true, canSetNegativePrompt: false,
+        aspectRatios: ['1:1'], qualities: [], maxCount: 4, canSetSeed: true, canSetNegativePrompt: false, maxImages: 0,
       },
       countInput: '5',
     });
@@ -108,6 +125,7 @@ describe('unified generation workbench', () => {
       maxCount: 4,
       canSetSeed: false,
       canSetNegativePrompt: false,
+      maxImages: 0,
     };
     const calm = render({ controls, quality: 'high' });
     expect(calm).toContain('aria-label="质量"');
@@ -137,5 +155,112 @@ describe('unified generation workbench', () => {
     expect(html).not.toContain('data-test-generation');
     expect(html).toContain('Keep this draft');
     expect(html).toContain('当前任务');
+  });
+
+  const ready = (key: string, number: number) => ({
+    key, number, source: 'uploaded' as const, id: 'u-' + key, status: 'ready' as const,
+    previewUrl: 'blob:' + key, storedUrl: '/api/uploads/u-' + key, width: 1, height: 1,
+  });
+
+  it('puts image cards inside the prompt box above the text in image-to-image', () => {
+    const html = render({
+      mode: 'image-to-image',
+      input: {
+        draft: {
+          images: [ready('a', 1), { ...ready('b', 2), status: 'uploading' as const }],
+          mainKey: 'a',
+          annotations: [{ kind: 'point', x: 0.2, y: 0.2, comment: 'c' }],
+          flash: null,
+        },
+        rejections: [{ fileName: 'IMG.HEIC', reason: 'format' }],
+        blocker: { reason: 'uploading' },
+        maxImages: 2,
+        onAddFiles: vi.fn(),
+        onImageAction: vi.fn(),
+        onFlashEnd: vi.fn(),
+      },
+    });
+    expect(html.indexOf('blob:a')).toBeLessThan(html.indexOf('id="generation-prompt"'));
+    expect(html).toContain('插入图1');
+    expect(html).toContain('1 条标注');
+    expect(html).toContain('IMG.HEIC：不支持此格式');
+    expect(html).toContain('aria-disabled="true"');
+    expect(html).toContain('role="tooltip"');
+    expect(html).toContain('等图片上传完');
+    expect(html).toContain('2/2');
+    expect(html).toContain('跟随主图');
+    expect(html).toContain('角色说明');
+    expect(html).not.toContain('原图');
+  });
+
+  it('announces each image number once, including unavailable and retry actions', () => {
+    const html = render({
+      mode: 'image-to-image',
+      input: {
+        draft: {
+          images: [
+            { ...ready('a', 3), status: 'unavailable' },
+            { ...ready('b', 4), status: 'failed' },
+          ],
+          mainKey: 'a', annotations: [], flash: null,
+        },
+        rejections: [], blocker: null, maxImages: 2,
+        onAddFiles: vi.fn(), onImageAction: vi.fn(), onFlashEnd: vi.fn(),
+      },
+    });
+    expect(html).toContain('aria-label="查看图3 · 主图 · 已不可用"');
+    expect(html).toContain('aria-label="图4 · 上传失败，点按重试"');
+  });
+
+  it('hides but keeps the cards in text-to-image, with no empty drop box', () => {
+    const html = render({
+      input: {
+        draft: { images: [ready('a', 1)], mainKey: null, annotations: [], flash: null },
+        rejections: [],
+        blocker: null,
+        maxImages: 0,
+        onAddFiles: vi.fn(),
+        onImageAction: vi.fn(),
+        onFlashEnd: vi.fn(),
+      },
+    });
+    expect(html).not.toContain('blob:a');
+    expect(html).toContain('aria-label="添加图片"');
+    expect(html).not.toContain('role="tooltip"');
+    expect(html).not.toContain('跟随主图');
+  });
+
+  it('locks models without region control only in image-to-image while annotations exist', () => {
+    const plain = {
+      target: { provider: 'doubao' as const, model: 'seedream' },
+      providerName: 'Doubao', displayName: 'Seedream', protocol: 'sync' as const, regionControl: false,
+    };
+    const annotated = (mode: 'text-to-image' | 'image-to-image') => render({
+      mode,
+      models: [plain],
+      selectedKeys: new Set(['doubao:seedream']),
+      input: {
+        draft: {
+          images: [ready('a', 1)],
+          mainKey: 'a',
+          annotations: [{ kind: 'point', x: 0.5, y: 0.5, comment: 'c' }],
+          flash: null,
+        },
+        rejections: [],
+        blocker: null,
+        maxImages: 4,
+        onAddFiles: vi.fn(),
+        onImageAction: vi.fn(),
+        onFlashEnd: vi.fn(),
+      },
+    });
+    // Back in text-to-image the draft's annotations must not lock anything.
+    const textHtml = annotated('text-to-image');
+    expect(textHtml).not.toContain('data-disabled');
+    expect(textHtml).not.toMatch(/<input type="checkbox"[^>]*disabled/);
+
+    const imageHtml = annotated('image-to-image');
+    expect(imageHtml).toContain('data-disabled="true"');
+    expect(imageHtml).toMatch(/<input type="checkbox"[^>]*disabled/);
   });
 });

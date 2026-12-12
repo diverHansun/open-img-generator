@@ -178,6 +178,16 @@
     max-height: calc(55dvh - 2rem);
   }
 
+  /* Stacked layout: the close button sits on the image, so give it a light disc. */
+  .dialog > [data-slot='dialog-close'] {
+    z-index: 3;
+    background: var(--glass-raised);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    color: var(--fg);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  }
+
   .details {
     overflow: visible;
     padding-top: 16px;

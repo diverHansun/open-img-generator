@@ -1,9 +1,11 @@
-import type {
-  GenerationStatus,
-  GenerationTarget,
-  GenerationView,
-  ModelPreference,
-  ProviderInfo,
+import type { GenerateMode } from '@/lib/routes';
+import {
+  acceptsImageInput,
+  type GenerationStatus,
+  type GenerationTarget,
+  type GenerationView,
+  type ModelPreference,
+  type ProviderInfo,
 } from '@/lib/web-client';
 
 export type AvailableModelTarget = {
@@ -11,11 +13,15 @@ export type AvailableModelTarget = {
   providerName: string;
   displayName: string;
   protocol: 'sync' | 'async';
+  /** Declared `imageInput.regionControl`: the model can follow annotations. */
+  regionControl: boolean;
 };
 
+/** Image-to-image lists only models that declare image input; nothing is hard-coded. */
 export function buildAvailableModelTargets(
   providers: ProviderInfo[],
   preferences: ModelPreference[],
+  mode: GenerateMode = 'text-to-image',
 ): AvailableModelTarget[] {
   const preferenceLookup = new Map(
     preferences.map((item) => [item.provider + ':' + item.model, item.enabled]),
@@ -25,20 +31,87 @@ export function buildAvailableModelTargets(
       .filter(
         (model) =>
           (model.mediaKind ?? 'image') === 'image' &&
-          preferenceLookup.get(provider.id + ':' + model.model) !== false,
+          preferenceLookup.get(provider.id + ':' + model.model) !== false &&
+          (mode !== 'image-to-image' || acceptsImageInput(model)),
       )
       .map((model) => ({
         target: { provider: provider.id, model: model.model },
         providerName: provider.displayName,
         displayName: model.displayName,
         protocol: model.protocol,
+        regionControl: Boolean(model.imageInput?.regionControl),
       })),
   );
 }
 
+/** First visit to image-to-image: GPT Image 2.6 Sunburst, OpenAI direct before OpenRouter. */
+const DEFAULT_IMAGE_MODEL_KEYS = [
+  'openai:gpt-image-2.6-sunburst',
+  'openrouter:openai/gpt-image-2.6-sunburst',
+];
+
+function targetKey(model: AvailableModelTarget): string {
+  return model.target.provider + ':' + model.target.model;
+}
+
+/**
+ * The image-to-image selection after (re)loading the model list: keeps what is
+ * still enabled, else falls back to the default. Stays null while there is
+ * nothing to select, so a later Sunburst setup still gets picked by default.
+ */
+export function resolveImageModelKeys(
+  current: readonly string[] | null,
+  saved: readonly string[] | null,
+  imageModels: AvailableModelTarget[],
+): string[] | null {
+  const available = new Set(imageModels.map(targetKey));
+  const kept = (current ?? saved ?? []).filter((key) => available.has(key));
+  if (kept.length > 0) return kept;
+  const fallback = defaultImageModelKeys(imageModels);
+  if (fallback.length > 0) return fallback;
+  // Drop stale keys from the live draft, but never invent a saved empty choice.
+  return current ? [] : null;
+}
+
+export function defaultImageModelKeys(models: AvailableModelTarget[]): string[] {
+  const available = new Set(models.map((model) => model.target.provider + ':' + model.target.model));
+  const key = DEFAULT_IMAGE_MODEL_KEYS.find((candidate) => available.has(candidate));
+  return key ? [key] : [];
+}
+
+/** Browser storage for the generate settings; the image editor reads them too. */
+export function generateConfigurationStorageKey(projectId: string): string {
+  return 'generateConfiguration:' + projectId;
+}
+
+/** The session Generate last used in a project. */
+export function lastSessionStorageKey(projectId: string): string {
+  return 'lastSession:' + projectId;
+}
+
+/** The editor also needs the active session before the first manual switch. */
+export function restoreGenerateSession(projectId: string, sessions: readonly { id: string }[]): string {
+  const key = lastSessionStorageKey(projectId);
+  const fallback = sessions[0]?.id ?? '';
+  try {
+    const stored = window.localStorage.getItem(key);
+    if (stored && sessions.some((session) => session.id === stored)) return stored;
+    if (fallback) window.localStorage.setItem(key, fallback);
+    else if (stored) window.localStorage.removeItem(key);
+  } catch {
+    // A blocked localStorage must not make Generate unusable.
+  }
+  return fallback;
+}
+
 export type GenerateConfiguration = {
   selectedKeys: string[];
+  /** Image-to-image keeps its own selection; null until first chosen. */
+  imageSelectedKeys: string[] | null;
   aspectRatio: string;
+  /** Image-to-image ratio; '' follows the main image (or the model default). */
+  imageAspectRatio: string;
+  roleNote: boolean;
   /** '' leaves the tier to the provider default. */
   quality: string;
   count: number;
@@ -90,7 +163,10 @@ function defaultGenerateConfiguration(
     selectedKeys: models
       .slice(0, 1)
       .map((model) => model.target.provider + ':' + model.target.model),
+    imageSelectedKeys: null,
     aspectRatio: '',
+    imageAspectRatio: '',
+    roleNote: true,
     quality: '',
     count: 1,
     seed: '',
@@ -105,6 +181,8 @@ function defaultGenerateConfiguration(
 export function restoreGenerateConfiguration(
   serialized: string | null,
   models: AvailableModelTarget[],
+  /** Image-to-image models, which differ from the text-to-image list. */
+  imageModels: AvailableModelTarget[] = models,
 ): GenerateConfiguration {
   const fallback = defaultGenerateConfiguration(models);
   if (!serialized) return fallback;
@@ -130,11 +208,22 @@ export function restoreGenerateConfiguration(
     const availableKeys = new Set(
       models.map((model) => model.target.provider + ':' + model.target.model),
     );
+    // Fields added with image-to-image restore to defaults for older saves.
+    const availableImageKeys = new Set(imageModels.map(targetKey));
+    const imageSelectedKeys = Array.isArray(configuration.imageSelectedKeys) &&
+      configuration.imageSelectedKeys.every((key) => typeof key === 'string')
+      ? [...new Set(configuration.imageSelectedKeys.filter((key) => availableImageKeys.has(key)))]
+      : null;
     return {
       selectedKeys: [
         ...new Set(configuration.selectedKeys.filter((key) => availableKeys.has(key))),
       ],
+      imageSelectedKeys,
       aspectRatio: configuration.aspectRatio,
+      imageAspectRatio: typeof configuration.imageAspectRatio === 'string'
+        ? configuration.imageAspectRatio
+        : '',
+      roleNote: configuration.roleNote !== false,
       // Configurations saved before quality existed restore as provider default.
       quality: configuration.quality ?? '',
       count: configuration.count,

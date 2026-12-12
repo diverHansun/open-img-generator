@@ -106,6 +106,16 @@ export type SubmitGenerationResponse = {
 
 export type { GenerationInput, GenerationInputView };
 
+/** Response of `POST /api/uploads`; the bytes are served from `url`. */
+export type UploadView = {
+  id: string;
+  url: string;
+  width: number | null;
+  height: number | null;
+  sizeBytes: number;
+  contentType: string;
+};
+
 export type JobView = {
   sentPrompt?: string;
   id: string;

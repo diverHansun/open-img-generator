@@ -1,5 +1,6 @@
 import { commonEn, commonZhCN } from './messages/common';
 import { dialogsEn, dialogsZhCN } from './messages/dialogs';
+import { editorEn, editorZhCN } from './messages/editor';
 import { galleryEn, galleryZhCN } from './messages/gallery';
 import { generateEn, generateZhCN } from './messages/generate';
 import { historyEn, historyZhCN } from './messages/history';
@@ -18,6 +19,7 @@ export const zhCN = {
   ...providersZhCN,
   ...settingsZhCN,
   ...dialogsZhCN,
+  ...editorZhCN,
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;
@@ -32,4 +34,5 @@ export const en: Record<TranslationKey, string> = {
   ...providersEn,
   ...settingsEn,
   ...dialogsEn,
+  ...editorEn,
 };

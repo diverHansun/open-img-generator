@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  WORKSPACE_NOTICE_ACTION_DURATION_MS,
   WORKSPACE_NOTICE_DURATION_MS,
+  workspaceNoticeDuration,
   dismissWorkspaceNotice,
   favoriteErrorNotice,
   favoriteSaveErrorNotice,
@@ -85,5 +87,11 @@ describe('workspace notices', () => {
       variant: 'error',
       title: messages.generic,
     });
+  });
+
+  it('keeps a notice with a 查看 link up long enough to reach it', () => {
+    expect(workspaceNoticeDuration({})).toBe(WORKSPACE_NOTICE_DURATION_MS);
+    expect(workspaceNoticeDuration({ action: { label: '查看', onClick: () => undefined } }))
+      .toBe(WORKSPACE_NOTICE_ACTION_DURATION_MS);
   });
 });

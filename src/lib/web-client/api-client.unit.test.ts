@@ -22,6 +22,38 @@ describe('web API client', () => {
     expect(fetcher).toHaveBeenCalledWith('/api/health', undefined);
   });
 
+  it('uploads input image bytes as an octet stream scoped to the project', async () => {
+    const view = { id: 'u1', url: '/api/uploads/u1', width: 4, height: 3, sizeBytes: 9, contentType: 'image/png' };
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(view), { status: 201, headers: { 'Content-Type': 'application/json' } }),
+    );
+    const client = createApiClient(fetcher as typeof fetch);
+    const file = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' });
+
+    await expect(client.uploadImage('project one', file)).resolves.toEqual(view);
+    expect(fetcher).toHaveBeenCalledWith('/api/uploads?projectId=project+one', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file,
+      signal: undefined,
+    });
+  });
+
+  it('keeps upload rejections typed so the card can explain format and size', async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Unsupported image format', retryable: false } }),
+        { status: 415, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const client = createApiClient(fetcher as typeof fetch);
+
+    await expect(client.uploadImage('p', new Blob([]))).rejects.toMatchObject({
+      status: 415,
+      code: 'UNSUPPORTED_MEDIA_TYPE',
+    });
+  });
+
   it('reads and updates the local settings through the typed client', async () => {
     const payload = {
       settings: { imageRetentionDays: null },

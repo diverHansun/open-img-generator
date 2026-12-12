@@ -11,4 +11,8 @@ describe('interface translations', () => {
     expect(Object.values(zhCN).every((message) => message.trim().length > 0)).toBe(true);
     expect(Object.values(en).every((message) => message.trim().length > 0)).toBe(true);
   });
+
+  it('never calls an image 原图: the interface only says 主图 and 参考图', () => {
+    expect(Object.entries(zhCN).filter(([, message]) => message.includes('原图'))).toEqual([]);
+  });
 });

@@ -2,6 +2,7 @@ import type {
   GenerationTarget,
   ProviderCapabilities,
   ProviderInfo,
+  ProviderMode,
   SubmitGenerationPayload,
 } from './types';
 
@@ -12,7 +13,19 @@ export type GenerationControls = {
   maxCount: number;
   canSetSeed: boolean;
   canSetNegativePrompt: boolean;
+  /** Image-to-image only: the smallest input limit of the selected targets; 0 otherwise. */
+  maxImages: number;
 };
+
+/** A model appears in image-to-image only when it declares an image input limit. */
+export function acceptsImageInput(capability: ProviderCapabilities): boolean {
+  return Boolean(capability.imageInput) && capability.modes.includes('image-to-image');
+}
+
+function modeMaxCount(capability: ProviderCapabilities, mode: ProviderMode): number {
+  if (mode !== 'image-to-image') return capability.maxCount;
+  return Math.min(capability.maxCount, capability.imageInput?.maxCount ?? capability.maxCount);
+}
 
 export function capabilitiesForTargets(
   providers: ProviderInfo[],
@@ -42,6 +55,7 @@ function intersection(values: string[][]): string[] {
 export function deriveGenerationControls(
   providers: ProviderInfo[],
   targets: GenerationTarget[],
+  mode: ProviderMode = 'text-to-image',
 ): GenerationControls {
   const capabilities = capabilitiesForTargets(providers, targets);
   if (capabilities.length === 0) {
@@ -51,6 +65,7 @@ export function deriveGenerationControls(
       maxCount: 0,
       canSetSeed: false,
       canSetNegativePrompt: false,
+      maxImages: 0,
     };
   }
 
@@ -60,9 +75,12 @@ export function deriveGenerationControls(
     // The API validates each target against its declared maxCount. Use the
     // same shared ceiling here so the UI neither hides valid sync batches nor
     // offers a count that one selected model will reject.
-    maxCount: Math.min(...capabilities.map((item) => item.maxCount)),
+    maxCount: Math.min(...capabilities.map((item) => modeMaxCount(item, mode))),
     canSetSeed: capabilities.every((item) => item.supportsSeed),
     canSetNegativePrompt: capabilities.every((item) => item.supportsNegativePrompt),
+    maxImages: mode === 'image-to-image'
+      ? Math.min(...capabilities.map((item) => item.imageInput?.maxImages ?? 0))
+      : 0,
   };
 }
 
@@ -73,7 +91,7 @@ export function buildSubmitGenerationRequest(
   if (request.targets.length === 0) {
     throw new Error('At least one target must be selected');
   }
-  const controls = deriveGenerationControls(providers, request.targets);
+  const controls = deriveGenerationControls(providers, request.targets, request.mode);
   if (request.aspectRatio && !controls.aspectRatios.includes(request.aspectRatio)) {
     throw new Error(`Aspect ratio is not shared by all selected targets: ${request.aspectRatio}`);
   }
@@ -91,6 +109,9 @@ export function buildSubmitGenerationRequest(
   }
   if (request.quality != null && !controls.qualities.includes(request.quality)) {
     throw new Error(`Quality is not shared by all selected targets: ${request.quality}`);
+  }
+  if (request.inputs && request.inputs.length > controls.maxImages) {
+    throw new Error(`Input images exceed selected target limit: ${controls.maxImages}`);
   }
   return { ...request, targets: [...request.targets] };
 }

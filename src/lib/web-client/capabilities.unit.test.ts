@@ -45,7 +45,56 @@ describe('web-client capabilities', () => {
       maxCount: 4,
       canSetSeed: false,
       canSetNegativePrompt: false,
+      maxImages: 0,
     });
+  });
+
+  it('limits image-to-image inputs and counts by the strictest selected model', () => {
+    const imageProviders: ProviderInfo[] = [
+      {
+        id: 'openai',
+        displayName: 'OpenAI',
+        models: [
+          {
+            providerId: 'openai', model: 'gpt-image-2.6-sunburst', displayName: 'Sunburst',
+            modes: ['text-to-image', 'image-to-image'], imageInput: { maxImages: 16, regionControl: 'markup' },
+            maxCount: 4, supportedSizes: ['1024x1024'], supportedAspectRatios: ['1:1', '3:2'],
+            supportsNegativePrompt: false, supportsSeed: false, protocol: 'sync', defaultSize: '1024x1024',
+          },
+        ],
+      },
+      {
+        id: 'doubao',
+        displayName: 'Doubao',
+        models: [
+          {
+            providerId: 'doubao', model: 'seedream', displayName: 'Seedream',
+            modes: ['text-to-image', 'image-to-image'], imageInput: { maxImages: 10, maxCount: 2 },
+            maxCount: 4, supportedSizes: ['2k'], supportedAspectRatios: ['1:1'],
+            supportsNegativePrompt: false, supportsSeed: true, protocol: 'sync', defaultSize: '2k',
+          },
+        ],
+      },
+    ];
+    const imageTargets = [
+      { provider: 'openai' as const, model: 'gpt-image-2.6-sunburst' },
+      { provider: 'doubao' as const, model: 'seedream' },
+    ];
+    expect(deriveGenerationControls(imageProviders, imageTargets, 'image-to-image')).toMatchObject({
+      maxCount: 2,
+      maxImages: 10,
+    });
+    expect(deriveGenerationControls(imageProviders, imageTargets)).toMatchObject({
+      maxCount: 4,
+      maxImages: 0,
+    });
+    const inputs = Array.from({ length: 11 }, (_, index) => ({
+      number: index + 1, role: 'reference' as const, source: 'uploaded' as const, id: `u${index}`,
+    }));
+    expect(() => buildSubmitGenerationRequest(
+      { prompt: 'p', sessionId: 's', mode: 'image-to-image', targets: imageTargets, inputs },
+      imageProviders,
+    )).toThrow('Input images exceed');
   });
 
   it('intersects quality tiers and rejects a tier one target lacks', () => {

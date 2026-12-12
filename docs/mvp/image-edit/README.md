@@ -27,7 +27,7 @@
 | 位置 | 内容 | skill | 状态 |
 |---|---|---|---|
 | [product-decisions.md](./product-decisions.md) | 产品与交互决策，前后端共用 | — | 持续更新 |
-| [frontend/](./frontend/00-goal-duty.md) | 前端设计 00–08（完整模式，02、07 简写） | plan-frontend-design | 00 草案 |
+| [frontend/](./frontend/00-goal-duty.md) | 前端设计 00–08（完整模式，02、07 简写） | plan-frontend-design | 00、01 已确认（2026-12-09）；03 已确认（2026-12-11，含高保真稿） |
 | [backend/](./backend/README.md) | 新模块 `src/lib/image-edit/` 设计：goals-duty → architecture → data-model → dfd-interface → test（use-case、non-functional 省略） | plan-module-design | ✅ 已确认（2026-11-23）：五份文档，设计决策 E1–E12 |
 
 **撰写顺序**：product-decisions 定决策 → frontend 00/01 → backend goals-duty 到 dfd-interface（标注数据契约）→ frontend 03–08（引用后端接口）。backend 依赖图生图后端的输入图契约（B3），所以排在图生图 B3 之后。

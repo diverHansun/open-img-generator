@@ -43,6 +43,7 @@ export function ImagePreviewDialog({
   onDelete,
   returnFocus,
   suppressReturnFocus = false,
+  imageActions,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -62,6 +63,8 @@ export function ImagePreviewDialog({
   onDelete?: () => void;
   returnFocus?: HTMLElement | null;
   suppressReturnFocus?: boolean;
+  /** Floats on the image; hidden when the image fails to load. */
+  imageActions?: React.ReactNode;
 }) {
   const { locale, t } = useLocale();
   const [imageFailed, setImageFailed] = React.useState(false);
@@ -104,6 +107,7 @@ export function ImagePreviewDialog({
               onError={() => setImageFailed(true)}
             />
           )}
+          {imageFailed ? null : imageActions}
           {downloadUrl ? (
             <Button asChild type="button" variant="secondary" className={styles.downloadOverlay}>
               <a

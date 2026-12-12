@@ -17,6 +17,7 @@ import type {
   SubmitGenerationRequest,
   SubmitGenerationResponse,
   AppSettingsView,
+  UploadView,
 } from './types';
 
 export class ApiClientError extends Error {
@@ -456,6 +457,18 @@ export function createApiClient(fetcher: FetchLike = fetch) {
         fetcher,
         listUrl('/api/favorites', query),
         requestInitWithSignal(options),
+      ),
+    /** Stores one input image; format and size are re-checked by the server. */
+    uploadImage: (projectId: string, file: Blob, options?: ApiRequestOptions) =>
+      requestJson<UploadView>(
+        fetcher,
+        listUrl('/api/uploads', { projectId }),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: file,
+          signal: options?.signal,
+        },
       ),
     pinImage: async (imageId: string) => {
       try {

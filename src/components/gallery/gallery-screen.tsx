@@ -8,6 +8,7 @@ import {
   GenerationDetailDialog,
   type GenerationFavoriteChange,
 } from '@/components/dialogs/generation-detail-dialog';
+import { GeneratedImageActions } from '@/components/dialogs/generated-image-actions';
 import { ImagePreviewDialog } from '@/components/dialogs/image-preview-dialog';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { PageHeader } from '@/components/shell/page-header';
@@ -749,6 +750,19 @@ export function GalleryScreen({ projectId }: { projectId: string }) {
           }
           returnFocus={activeDialog.returnFocus}
           suppressReturnFocus={activeDialog.handoffToGeneration}
+          imageActions={
+            <GeneratedImageActions
+              image={{
+                id: activeDialog.item.imageId,
+                url: activeDialog.item.url,
+                width: activeDialog.item.width,
+                height: activeDialog.item.height,
+              }}
+              projectId={activeDialog.item.projectId}
+              sessionId={activeDialog.item.sessionId}
+              onDone={() => setActiveDialog(null)}
+            />
+          }
         />
       ) : null}
 

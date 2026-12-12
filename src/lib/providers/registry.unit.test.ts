@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { getById, listEnabled } from './registry';
 
 describe('registry', () => {
@@ -100,7 +100,13 @@ describe('registry', () => {
     expect(enabled[3].id).toBe('qwen');
   });
 
-  it('returns empty array when no keys configured', () => {
-    expect(listEnabled()).toEqual([]);
+  it('warns and returns an empty array when no keys are configured', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(listEnabled()).toEqual([]);
+      expect(warn.mock.calls).toEqual([['WARNING: no providers enabled']]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

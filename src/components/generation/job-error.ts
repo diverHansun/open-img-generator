@@ -23,6 +23,9 @@ const JOB_ERROR_MESSAGE_KEYS = {
   PROVIDER_PARTIAL_RESULT: 'generation.jobError.partialResult',
   STORAGE_RESPONSE_INVALID: 'generation.jobError.storage',
   LEGACY_DISPATCH_STATE_UNKNOWN: 'generation.jobError.generic',
+  INPUT_IMAGE_UNAVAILABLE: 'generation.jobError.inputUnavailable',
+  INPUT_IMAGE_INVALID: 'generation.jobError.inputImageInvalid',
+  ANNOTATION_INVALID: 'generation.jobError.annotationInvalid',
 } as const satisfies Record<string, TranslationKey>;
 
 const DIAGNOSTIC_CATEGORY_MESSAGE_KEYS = {
@@ -74,6 +77,29 @@ export function getJobErrorMessageKey(
     return JOB_ERROR_MESSAGE_KEYS[code as keyof typeof JOB_ERROR_MESSAGE_KEYS];
   }
   return 'generation.jobError.generic';
+}
+
+const NUMBERED_JOB_ERROR_KEYS = {
+  INPUT_IMAGE_UNAVAILABLE: 'generation.jobError.inputUnavailableNumbered',
+  INPUT_IMAGE_INVALID: 'generation.jobError.inputImageInvalidNumbered',
+  ANNOTATION_INVALID: 'generation.jobError.annotationInvalidNumbered',
+} as const satisfies Record<string, TranslationKey>;
+
+/**
+ * The message for a job error, naming "图N" or the annotation number when the
+ * worker reported which input it could not use.
+ */
+export function getJobErrorMessage(
+  error: NonNullable<JobView['error']>,
+): { key: TranslationKey; values?: { number: number } } {
+  const number = error.code === 'ANNOTATION_INVALID' ? error.annotationNumber : error.inputNumber;
+  if (number !== undefined && Object.hasOwn(NUMBERED_JOB_ERROR_KEYS, error.code)) {
+    return {
+      key: NUMBERED_JOB_ERROR_KEYS[error.code as keyof typeof NUMBERED_JOB_ERROR_KEYS],
+      values: { number },
+    };
+  }
+  return { key: getJobErrorMessageKey(error.code, error.diagnostic, error.storageDiagnostic) };
 }
 
 /** A provider request id or recognised provider code is safe to show/copy. */

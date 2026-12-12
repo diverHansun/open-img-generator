@@ -1,0 +1,147 @@
+.inputs {
+  display: grid;
+  gap: 8px;
+}
+
+.inputs h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thumb {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--pill);
+}
+
+.thumb[data-failed] {
+  box-shadow: 0 0 0 2px var(--red);
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.deleted {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.number,
+.annotations {
+  position: absolute;
+  color: #fff;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.55), 0 1px 1px rgba(0, 0, 0, 0.35);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.number {
+  top: 3px;
+  left: 4px;
+  font-size: 10.5px;
+}
+
+/* On the light placeholder the white marks would vanish: draw them dark. */
+.deleted ~ .number,
+.deleted ~ .annotations {
+  color: var(--fg-2);
+  text-shadow: none;
+}
+
+.deleted ~ .mainDot {
+  background: var(--fg-2);
+  box-shadow: none;
+}
+
+.mainDot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.annotations {
+  right: 3px;
+  bottom: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 10px;
+}
+
+.annotations svg {
+  width: 8px;
+  height: 8px;
+}
+
+.sent > summary {
+  width: fit-content;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sent > summary:hover {
+  color: var(--fg);
+}
+
+.sentGroup {
+  display: grid;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.sentGroup small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.sentGroup p {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.number,
+.mainDot,
+.annotations {
+  pointer-events: none;
+}
+
+.thumbButton {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  cursor: zoom-in;
+}

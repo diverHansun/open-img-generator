@@ -1,0 +1,48 @@
+/* Sits above the input image viewer and any other open dialog. */
+.overlay {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  background: rgba(18, 18, 23, 0.08);
+}
+
+.content {
+  position: fixed;
+  z-index: 70;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: min(92vw, 21rem);
+  gap: 6px;
+  padding: 16px 16px 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-xl);
+  background: var(--glass-raised);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow);
+  transform: translate(-50%, -50%);
+  outline: none;
+}
+
+.title {
+  margin: 0;
+  color: var(--fg);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.description {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 8px;
+}

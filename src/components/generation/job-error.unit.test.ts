@@ -2,12 +2,24 @@ import { describe, expect, it } from 'vitest';
 
 import {
   getJobErrorDiagnosticReference,
+  getJobErrorMessage,
   getJobErrorMessageKey,
   isWaitingForProvider,
   shouldShowJobError,
 } from './job-error';
 
 describe('job error presentation', () => {
+  it('names the input image or annotation a worker could not use', () => {
+    expect(getJobErrorMessage({ code: 'INPUT_IMAGE_UNAVAILABLE', message: 'x', retryable: false, inputNumber: 3 }))
+      .toEqual({ key: 'generation.jobError.inputUnavailableNumbered', values: { number: 3 } });
+    expect(getJobErrorMessage({ code: 'ANNOTATION_INVALID', message: 'x', retryable: false, annotationNumber: 2 }))
+      .toEqual({ key: 'generation.jobError.annotationInvalidNumbered', values: { number: 2 } });
+    expect(getJobErrorMessage({ code: 'INPUT_IMAGE_INVALID', message: 'x', retryable: false }))
+      .toEqual({ key: 'generation.jobError.inputImageInvalid' });
+    expect(getJobErrorMessage({ code: 'TIMEOUT', message: 'x', retryable: false }))
+      .toEqual({ key: 'generation.jobError.timeout' });
+  });
+
   it.each([
     ['AUTH_FAILED', 'generation.jobError.authentication'],
     ['QUOTA_EXCEEDED', 'generation.jobError.quota'],

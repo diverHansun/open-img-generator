@@ -13,11 +13,13 @@ import {
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
+import { GeneratedImageActions } from '@/components/dialogs/generated-image-actions';
 import { ImagePreviewDialog } from '@/components/dialogs/image-preview-dialog';
 import { FavoriteButton } from '@/components/generation/favorite-button';
+import { GenerationInputs } from '@/components/generation/generation-inputs';
 import {
   getJobErrorDiagnosticReference,
-  getJobErrorMessageKey,
+  getJobErrorMessage,
   isWaitingForProvider,
   shouldShowJobError,
 } from '@/components/generation/job-error';
@@ -729,6 +731,8 @@ export function GenerateStage({
             <p className={styles.noImages}>{t('generate.noImagesTerminal')}</p>
           ) : null}
 
+          <GenerationInputs view={view} />
+
           <details className={styles.jobDetails} open={runningJobs.length > 0}>
             <summary>
               <span>
@@ -753,6 +757,7 @@ export function GenerateStage({
                   ? job.error
                   : undefined;
                 const diagnosticReference = getJobErrorDiagnosticReference(visibleError);
+                const errorMessage = visibleError ? getJobErrorMessage(visibleError) : null;
                 return (
                   <div className={styles.jobRow} key={job.id}>
                     <span className={styles.jobWho}>
@@ -770,14 +775,11 @@ export function GenerateStage({
                         {t('generate.jobImages', { count: imageCount })}
                       </small>
                     </span>
-                    {visibleError ? (
+                    {errorMessage ? (
                       <p className={styles.jobError}>
                         {t(
-                          getJobErrorMessageKey(
-                            visibleError.code,
-                            visibleError.diagnostic,
-                            visibleError.storageDiagnostic,
-                          ),
+                          errorMessage.key,
+                          errorMessage.values,
                         )}
                         {diagnosticReference ? (
                           <small>
@@ -818,6 +820,14 @@ export function GenerateStage({
               onDelete={() => void deleteSelectedImage()}
               onFavoriteChange={() => void toggleFavorite(selectedAvailableImage.id)}
               returnFocus={previewReturnFocus}
+              imageActions={
+                <GeneratedImageActions
+                  image={selectedAvailableImage}
+                  projectId={view.projectId}
+                  sessionId={view.sessionId}
+                  onDone={() => setSelectedImageId(null)}
+                />
+              }
             />
           ) : null}
         </div>

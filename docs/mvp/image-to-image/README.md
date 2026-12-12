@@ -37,7 +37,7 @@
 | 位置 | 内容 | skill | 状态 |
 |---|---|---|---|
 | [product-decisions.md](./product-decisions.md) | 产品与交互决策，前后端共用 | — | 持续更新 |
-| [frontend/](./frontend/00-goal-duty.md) | 前端设计 00–08（完整模式，02、07 简写） | plan-frontend-design | 00 草案 |
+| [frontend/](./frontend/00-goal-duty.md) | 前端设计 00–08（完整模式，02、07 简写） | plan-frontend-design | 00、01 已确认（2026-12-09）；03 已确认（2026-12-11，含高保真稿） |
 | [backend/improve-1/](./backend/improve-1/README.md) | 改造已有后端模块：db、storage、api、job-engine、providers | plan-code-improvement | ✅ 已按三方联合审核与老板拍板定稿（00/01/02/04，03 跳过） |
 
 **撰写顺序**：先在 product-decisions 和 backend 00-discussion 里把决策定下来 → frontend 00/01（用户任务）→ backend 01/02/04（按决策改造）→ frontend 03–08（引用后端接口）。
