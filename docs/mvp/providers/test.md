@@ -51,7 +51,7 @@
 | 厂商 422 | mock 返回 422 | SubmitResult.kind="failed"，error.code="INVALID_REQUEST" |
 | HTTP 超时 | mock 超时 | SubmitResult.kind="failed"，error.code="TIMEOUT" |
 | sync timeout budget | fake timer 在 30s 后仍未 abort、180s 时 abort | ZenMux、SiliconFlow、Doubao 都传入共享 180s 预算；已开始请求仍标记 `unknown`，不安全重投 |
-| GPT Image 1.5 | model=`openai/gpt-image-1.5` | 请求体使用所选 model；只透传 allowlist providerOptions；Base64 正常落盘 |
+| GPT Image 2 | model=`openai/gpt-image-2` | 请求体使用所选 model；只透传 allowlist providerOptions；Base64 正常落盘 |
 | Gemini 图片模型 | Nano Banana/2/Pro/Lite | 使用 Vertex `generateContent`，只发送 text + imageConfig；inlineData 转入 Base64 staging |
 | 未知模型 | 任意不在 ZenMux spec 的 model | `INVALID_REQUEST/not_started`，fetch 未调用 |
 
@@ -88,7 +88,7 @@ Fal 还需逐 profile 验证：原版/Lite Banana 不发送 resolution；Nano Ba
 
 | 场景 | 输入 | 预期 |
 |------|------|------|
-| Doubao 正常 submit | model=`doubao-seedream-4-0-250828` | 请求 `response_format=b64_json`；优先解析 `data[].b64_json`，仍兼容 URL fallback |
+| Doubao 正常 submit | model=`doubao-seedream-4-0-20260415` | 请求 `response_format=b64_json`；优先解析 `data[].b64_json`，仍兼容 URL fallback |
 | Doubao 公开比/seed | `aspectRatio="4:3"` + seed | 请求体含 `size="2048x1536"` + `seed` |
 | Doubao 图生图 | `inputImages` | 请求体含 `image[]` |
 | Doubao 新模型 | Seedream 4.5 / 5.0 Lite | model 精确透传；关闭组图/流式；请求 `b64_json` |
@@ -117,7 +117,7 @@ Fal 还需逐 profile 验证：原版/Lite Banana 不发送 resolution；Nano Ba
 | 未知模型 | capabilities("nonexistent") | 返回 null |
 | adapter 未知模型 | 对各 adapter 传入未声明 model | 统一 `INVALID_REQUEST/not_started` 且无网络副作用 |
 | fal 模型 | capabilities("fal-ai/flux/schnell") | protocol="async"，supportsSeed=true |
-| Fal GPT Image 模型 | capabilities("fal-ai/gpt-image-1.5") | protocol="async"，supportsSeed=false，支持 `1:1`/`3:2`/`2:3` |
+| Fal GPT Image 模型 | capabilities("openai/gpt-image-2") | protocol="async"，supportsSeed=false，支持 `1:1`、`4:3`、`3:4`、`16:9`、`9:16` |
 
 ### 2.8 请求翻译与公开宽高比映射
 

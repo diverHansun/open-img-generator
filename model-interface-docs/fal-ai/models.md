@@ -5,6 +5,12 @@
 
 ---
 
+## 2026-12-12 项目目录更新
+
+`google/nano-banana-3` 支持 `1K`（默认）、`2K`、`4K`、`8K`。文生图走原队列端点，有参考图时走 `google/nano-banana-3/edit`。编辑端点的文件输入支持 Base64 data URI，本项目将最多 14 张经过准备的本地图按顺序放入 `image_urls`。使用 fal 返回的 `status_url`、`response_url`，以基础模型 ID 记录历史。每次生成 1 张图，支持普通参考图。[文生图 API](https://fal.ai/models/google/nano-banana-3/api) · [编辑 API](https://fal.ai/models/google/nano-banana-3/edit/api)
+
+`fal-ai/gpt-image-1/text-to-image` 和 `fal-ai/gpt-image-1.5` 已从本项目可选模型中移除。已有句柄仍使用提交时保存的 URL 查询。若旧队列端点返回 404 或 410，作业提示选择现行模型重试。
+
 ## 候选模型（按本项目使用计划分组）
 
 ### 高级档主力（advanced tier）

@@ -1,8 +1,9 @@
 import { imageContentTypeFromMagic } from '../storage/image-container';
 import { validateAnnotations } from '../image-edit/validate';
-import { ValidationError } from '../errors';
+import { RetiredModelError, ValidationError } from '../errors';
 import { sessionExists, type DbClient } from '../db';
 import { getById } from '../providers';
+import { isRetiredModel } from '../providers/retired-models';
 import { resolveInputFiles } from './inputs';
 import { inputError, submissionInputs } from './input-references';
 import type { GenerationInput, SubmitGenerationParams } from './types';
@@ -127,6 +128,7 @@ export function validate(
     }
     seenTargets.add(key);
 
+    if (isRetiredModel(target.provider, target.model)) throw new RetiredModelError();
     const provider = getById(target.provider);
     if (!provider) {
       if (params.mode === 'image-to-image') throw inputError('targets', 'provider_unavailable');

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { en, zhCN } from '@/lib/i18n';
+
 import {
   getJobErrorDiagnosticReference,
   getJobErrorMessage,
@@ -9,6 +11,14 @@ import {
 } from './job-error';
 
 describe('job error presentation', () => {
+  it('explains a job that failed because its model was retired', () => {
+    expect(getJobErrorMessage({ code: 'MODEL_RETIRED', message: 'x', retryable: false }))
+      .toEqual({ key: 'generation.jobError.modelRetired' });
+    expect(shouldShowJobError('failed', { code: 'MODEL_RETIRED', message: 'x', retryable: false })).toBe(true);
+    expect(zhCN['generation.jobError.modelRetired']).toContain('已下线');
+    expect(en['generation.jobError.modelRetired']).toContain('retired');
+  });
+
   it('names the input image or annotation a worker could not use', () => {
     expect(getJobErrorMessage({ code: 'INPUT_IMAGE_UNAVAILABLE', message: 'x', retryable: false, inputNumber: 3 }))
       .toEqual({ key: 'generation.jobError.inputUnavailableNumbered', values: { number: 3 } });

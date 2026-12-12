@@ -27,3 +27,7 @@ const MODEL_SPECS_BY_PROVIDER: Readonly<
 export function getModelSpec(provider: ProviderId, model: string): ProviderModelSpec<unknown> | undefined {
   return MODEL_SPECS_BY_PROVIDER[provider]?.get(model);
 }
+
+export function providerImageMaxBytes(provider: ProviderId, model: string): number | undefined {
+  return getModelSpec(provider, model)?.imageOutput?.maxBytes;
+}

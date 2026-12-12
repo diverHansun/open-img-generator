@@ -432,6 +432,11 @@ curl https://zenmux.ai/api/v1/images/generations \
 
 1. `google/gemini-3.1-flash-lite-image` — 最快、最便宜（$1.5/M output, 100% 可用率）
 2. `google/gemini-2.5-flash-image` — 成熟稳定、低成本（$2.5/M output）
-3. `openai/gpt-image-1.5` — 质量高、100% 可用率
+3. `google/gemini-nano-banana-3` — 支持 8K 和普通参考图
 4. `qwen/qwen-image-2.0-pro` — 100% 可用率，按张计价明确
 5. `google/gemini-3-pro-image` — 高质量需求（96.19% 可用率）
+
+
+### 2026-12-12 项目目录更新
+
+`google/gemini-nano-banana-3` 通过 `/api/vertex-ai/v1/publishers/google/models/gemini-nano-banana-3:generateContent` 进行文生图和参考图编辑。发送最多 14 个有序 `inlineData` 部件，提示词置于末尾。使用 `providerOptions.imageSize` 选择 1K、2K、4K、8K，默认 1K。当前开放普通参考图。历史表中的 `openai/gpt-image-1.5` 已退役并从新选择中移除。[ZenMux 模型页](https://zenmux.ai/google/gemini-nano-banana-3)

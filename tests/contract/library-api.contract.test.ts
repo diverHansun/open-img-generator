@@ -43,6 +43,13 @@ vi.mock('../../src/lib/storage', () => ({
   storeBrowserImageStream: vi.fn(),
 }));
 
+vi.mock('../../src/lib/db', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/lib/db')>(),
+  getGenerationJob: vi.fn(),
+  getImage: vi.fn(),
+}));
+
+import { getGenerationJob, getImage } from '../../src/lib/db';
 import * as library from '../../src/lib/library';
 import * as storage from '../../src/lib/storage';
 
@@ -67,7 +74,13 @@ const galleryItem = {
 };
 
 describe('library API contracts', () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getImage).mockReturnValue({ generationJobId: 'job-1' } as ReturnType<typeof getImage>);
+    vi.mocked(getGenerationJob).mockReturnValue({
+      provider: 'fal', model: 'fal-ai/flux/schnell',
+    } as ReturnType<typeof getGenerationJob>);
+  });
 
   it('creates a project and then a session scoped to it', async () => {
     vi.mocked(library.createProject).mockReturnValue({
@@ -258,7 +271,7 @@ describe('library API contracts', () => {
     );
 
     expect(response.status).toBe(204);
-    expect(storage.storeBrowserImageStream).toHaveBeenCalledWith(expect.anything());
+    expect(storage.storeBrowserImageStream).toHaveBeenCalledWith(expect.anything(), undefined);
     expect(library.pinRemoteImage).toHaveBeenCalledWith(
       'image-1',
       { storagePath: '2026/09/relayed.png', contentType: 'image/png', sizeBytes: 42 },

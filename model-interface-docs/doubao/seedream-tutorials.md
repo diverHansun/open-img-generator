@@ -1,6 +1,17 @@
-> **2026-11-09 项目注记**：已接入 `doubao-seedream-5-0-flash-260915`（Seedream 5.0 Flash）。火山方舟[模型发布公告](https://docs.volcengine.com/docs/ark/model-release-announcement?lang=zh)称其能力与 5.0 Pro 一致、速度更快、价格更低；本项目沿用 Seedream 通用参数（2K/4K、seed、b64_json），尚未用真实 ARK key 实测。
->
-> 同一公告列出的 5.0 Pro 新版 ID 为 `doubao-seedream-5-0-pro-260628`；本项目目前仍使用 `doubao-seedream-5-0-260128`，待用 ARK key 核实后再切换。
+## 项目接入 · 2026-12-12
+
+| 模型 | 当前接入 ID | 参考图上限 | 分辨率档位（默认 2K） |
+| --- | --- | ---: | --- |
+| Seedream 4.0 | `doubao-seedream-4-0-20260415` | 14 | 1K、2K、4K |
+| Seedream 5.0 Pro | `doubao-seedream-5-0-pro-260628` | 10 | 1K、1.5K、2K |
+| Seedream 5.0 Flash | `doubao-seedream-5-0-flash-260915` | 10 | 1K、1.5K、2K |
+| Seedream 5.5 | `doubao-seedream-5-5-261028` | 10 | 1K、1.5K、2K |
+
+使用 `POST /api/v3/images/generations`，普通文生图和有序参考图均固定请求 `response_format: "b64_json"`、`watermark: true`。有宽高比时按所选档位映射官方像素表。比例和显式宽高均未指定时，发送 `providerOptions.size` 选择的档位。显式宽高至少 921,600 像素，长宽比在 1:16 至 16:1 之间。4.0 上限 16,777,216，5.0 Pro/Flash 上限 4,624,220，5.5 上限 8,294,400。
+
+4.0 发送 `sequential_image_generation: "disabled"` 和 `stream: false`，5.x 省略这两个键。所有当前 Seedream 模型均省略 `seed`。5.5 默认 PNG，4.0 和 5.0 Pro/Flash 默认 JPEG。历史记录保留退役 ID，重新生成须选择当前模型。[方舟 Images API](https://docs.volcengine.com/docs/ark/image-generation-api?lang=zh&redirect=1) · [退役公告](https://docs.volcengine.com/docs/ark/model-deprecation-notice?lang=zh)
+
+以下是旧版官方教程快照，型号和参数以上方项目接入表及现行 API 为准。
 
 Seedream 4.0\-5.0 原生支持文本、单图和多图输入，实现基于主体一致性的多图融合创作、图像编辑、组图生成等多样玩法，让图像创作更加自由可控。本文以 Seedream 5.0 lite 为例介绍如何调用 [Image generation API](https://www.volcengine.com/docs/82379/1541523) 进行图像创作。如需使用 Seedream 4.5/4.0 模型，将下文代码示例中的 model 字段替换为对应的 Model ID 即可。
 :::tip

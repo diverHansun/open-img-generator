@@ -25,7 +25,7 @@ import {
   type GenerationStatus as DbGenerationStatus,
   type UpdateGenerationJobPatch,
 } from '../db';
-import { StorageError, type StorageDiagnostic } from '../errors';
+import { RETIRED_MODEL_MESSAGE, StorageError, type StorageDiagnostic } from '../errors';
 import { acceptProviderRemoteImage, RemoteImageUrlError } from '../media-output/remote-url';
 import { requestRemoteImageLocalization } from './remote-localizer';
 import { logSafeEvent } from '../observability/safe-logger';
@@ -40,6 +40,8 @@ import type {
 } from '../providers';
 import { MAX_PROVIDER_RETRY_AFTER_MS } from '../providers/types';
 import * as storage from '../storage';
+import { isRetiredModel } from '../providers/retired-models';
+import { providerImageMaxBytes } from '../providers/model-spec-index';
 import { serializeSafeJobError } from './job-error';
 import { parseRequestSnapshot, type QueuedRequest } from './request-snapshot';
 import { buildDispatchRequest, readQueuedRequest } from './dispatch-request';
@@ -167,6 +169,7 @@ type NormalizedPollResult =
       status: 'failed';
       error: {
         code: unknown;
+        httpStatus: unknown;
         retryable: unknown;
         disposition: unknown;
         retryAfterMs: unknown;
@@ -241,6 +244,7 @@ function normalizePollResult(value: unknown): NormalizedPollResult | null {
             typeof error === 'object' && error !== null && !Array.isArray(error)
               ? {
                   code: safeRecordValue(error, 'code'),
+                  httpStatus: safeRecordValue(error, 'httpStatus'),
                   retryable: safeRecordValue(error, 'retryable'),
                   disposition: safeRecordValue(error, 'disposition'),
                   retryAfterMs: safeRecordValue(error, 'retryAfterMs'),
@@ -248,6 +252,7 @@ function normalizePollResult(value: unknown): NormalizedPollResult | null {
                 }
               : {
                   code: undefined,
+                  httpStatus: undefined,
                   retryable: undefined,
                   disposition: undefined,
                   retryAfterMs: undefined,
@@ -432,7 +437,10 @@ export async function storeImages(
     }
     let result: Awaited<ReturnType<typeof storage.downloadAndStore>>;
     try {
-      result = await storage.downloadAndStore(ref.url);
+      const maxBytes = job && providerImageMaxBytes(job.provider as ProviderId, job.model);
+      result = maxBytes === undefined
+        ? await storage.downloadAndStore(ref.url)
+        : await storage.downloadAndStore(ref.url, { maxBytes });
     } catch (err) {
       const error =
         err instanceof StorageError
@@ -593,12 +601,12 @@ export function cleanupStagedResultSnapshot(serialized: string | null): void {
   cleanupStagedReferences(stagedReferencesFromSnapshot(serialized));
 }
 
-function stageInlineResultRefs(refs: ProviderImageRef[]): ProviderImageRef[] {
+function stageInlineResultRefs(refs: ProviderImageRef[], maxBytes?: number): ProviderImageRef[] {
   const stagedReferences: string[] = [];
   try {
     return refs.map((ref) => {
       if (!isInlineImageDataUrl(ref.url)) return ref;
-      const staged = storage.stageInlineImage(ref.url.trim(), ref.contentType);
+      const staged = storage.stageInlineImage(ref.url.trim(), ref.contentType, maxBytes);
       stagedReferences.push(staged.reference);
       return {
         ...ref,
@@ -1131,7 +1139,7 @@ async function persistProviderImages(
       );
       return { ...candidate, url: accepted.url };
     });
-    refs = stageInlineResultRefs(validated);
+    refs = stageInlineResultRefs(validated, providerImageMaxBytes(job.provider as ProviderId, job.model));
   } catch {
     return applyTerminalFailure(
       job,
@@ -1357,6 +1365,16 @@ async function claimAndSubmit(
   }
   const claimed = getGenerationJob(job.id, client);
   if (!claimed) return 'skipped';
+
+  if (isRetiredModel(claimed.provider, claimed.model)) {
+    return applyTerminalFailure(
+      claimed,
+      jobDiagnostic('MODEL_RETIRED', RETIRED_MODEL_MESSAGE),
+      client,
+      claimedUntil,
+      'dispatching',
+    ) ? 'failed' : 'skipped';
+  }
 
   if (!queued) {
     return applyTerminalFailure(
@@ -1644,6 +1662,16 @@ async function pollJob(
         'polling',
       );
     case 'failed': {
+      if ((result.error.httpStatus === 404 || result.error.httpStatus === 410)
+          && isRetiredModel(claimed.provider, claimed.model)) {
+        return applyTerminalFailure(
+          claimed,
+          jobDiagnostic('MODEL_RETIRED', RETIRED_MODEL_MESSAGE),
+          client,
+          claimedUntil,
+          'polling',
+        ) ? 'failed' : 'skipped';
+      }
       const failure = providerFailureDiagnostic(result.error);
       if (failure.retryable) {
         if (
@@ -1874,7 +1902,10 @@ async function storeNextImage(
   }
   let stored: Awaited<ReturnType<typeof storage.downloadAndStore>>;
   try {
-    stored = await storage.downloadAndStore(next.url);
+    const maxBytes = providerImageMaxBytes(claimed.provider as ProviderId, claimed.model);
+    stored = maxBytes === undefined
+      ? await storage.downloadAndStore(next.url)
+      : await storage.downloadAndStore(next.url, { maxBytes });
   } catch (err) {
     if (err instanceof StorageError && err.retryable) {
       return scheduleRetryOrFinish(

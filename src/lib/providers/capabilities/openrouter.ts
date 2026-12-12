@@ -1,3 +1,4 @@
+import { MAX_8K_IMAGE_BYTES } from '../../media-output/size-limits';
 import type { ImageInputCapability, ImageInputLimits, ProviderCapabilities } from '../types';
 import {
   DATA_URL_INPUT_LIMITS,
@@ -5,6 +6,9 @@ import {
   modelCapabilities,
   type ProviderModelSpec,
 } from '../model-spec';
+import {
+  EXTENDED_GEMINI_ASPECT_RATIOS, NANO_BANANA_3_MAX_IMAGES, NANO_BANANA_3_SIZES,
+} from './google';
 import { GPT_IMAGE_QUALITIES } from './openai';
 
 /**
@@ -64,7 +68,11 @@ function openRouterSpec(input: SpecInput): ProviderModelSpec<OpenRouterImageProf
       allowedProviderOptions: input.allowedProviderOptions ?? [],
     },
     imageInputLimits: input.imageInputLimits ?? DATA_URL_INPUT_LIMITS,
-    imageOutput: { delivery: 'inline', allowedRemoteHosts: [] },
+    imageOutput: {
+      delivery: 'inline',
+      allowedRemoteHosts: [],
+      ...(input.resolutions?.includes('8K') ? { maxBytes: MAX_8K_IMAGE_BYTES } : {}),
+    },
   };
 }
 
@@ -116,6 +124,14 @@ const specs = [
     aspectRatios: GPT_IMAGE_ASPECT_RATIOS,
     qualities: GPT_IMAGE_QUALITIES,
     allowedProviderOptions: ['background', 'output_format', 'output_compression'],
+  }),
+  openRouterSpec({
+    model: 'google/gemini-nano-banana-3',
+    imageInput: { maxImages: NANO_BANANA_3_MAX_IMAGES },
+    displayName: 'Nano Banana 3',
+    maxCount: 1,
+    aspectRatios: EXTENDED_GEMINI_ASPECT_RATIOS,
+    resolutions: NANO_BANANA_3_SIZES,
   }),
   openRouterSpec({
     model: 'google/gemini-nano-banana-2.1',

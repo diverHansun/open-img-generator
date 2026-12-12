@@ -1,3 +1,4 @@
+import { MAX_8K_INLINE_JSON_BYTES } from '../../media-output/size-limits';
 import type {
   ImageProvider,
   NormalizedRequest,
@@ -79,11 +80,15 @@ function buildGeminiRequestBody(
     profile.supportedImageSizes.includes(requestedSize)
       ? requestedSize
       : profile.defaultImageSize;
-  return buildGeminiImageRequestBody({
-    prompt: req.prompt,
-    aspectRatio: req.aspectRatio ?? profile.defaultAspectRatio,
+  return {
     imageSize,
-  });
+    body: buildGeminiImageRequestBody({
+      prompt: req.prompt,
+      inputImages: req.inputImages,
+      aspectRatio: req.aspectRatio ?? profile.defaultAspectRatio,
+      imageSize,
+    }),
+  };
 }
 
 export class ZenmuxProvider implements ImageProvider {
@@ -102,21 +107,26 @@ export class ZenmuxProvider implements ImageProvider {
 
   async submit(req: NormalizedRequest, model: string): Promise<SubmitResult> {
     const spec = zenmuxModelSpecs.get(model);
-    if (!spec) return unsupportedModelSubmitResult(this.id);
+    if (!spec || (req.inputImages?.length && !spec.capabilities.imageInput)) {
+      return unsupportedModelSubmitResult(this.id);
+    }
 
     try {
       const isGemini = spec.profile.kind === 'gemini-generate-content';
       const url = isGemini
         ? geminiEndpoint(spec.profile)
         : 'https://zenmux.ai/api/v1/images/generations';
-      const body = isGemini
+      const request = isGemini
         ? buildGeminiRequestBody(req, spec.profile)
-        : buildRequestBody(req, model, spec.profile);
+        : { body: buildRequestBody(req, model, spec.profile), imageSize: undefined };
       const data = await postJsonWithInlineImageResponse(
         url,
-        body,
+        request.body,
         this.authHeaders(),
-        { timeoutMs: resolveSyncImageGenerationTimeoutMs() },
+        {
+          timeoutMs: resolveSyncImageGenerationTimeoutMs(),
+          ...(request.imageSize === '8K' ? { maxResponseBytes: MAX_8K_INLINE_JSON_BYTES } : {}),
+        },
       );
       const images = isGemini
         ? parseGeminiImages(data)

@@ -4,7 +4,7 @@ import type {
   SubmitResult,
 } from '../types';
 import { createProviderError, postJsonWithInlineImageResponse } from '../http-client';
-import { xaiModelSpecs, type XaiImageProfile } from '../capabilities/xai';
+import { xaiModelSpecs, XAI_MAX_EDIT_IMAGES, type XaiImageProfile } from '../capabilities/xai';
 import { modelCapabilityMap, unsupportedModelSubmitResult } from '../model-spec';
 import { resolveCredential } from '../../user-config';
 import { resolveSyncImageGenerationTimeoutMs } from '../timeout-policy';
@@ -12,14 +12,17 @@ import { classifyProviderDiagnostic } from '../error-diagnostics';
 import { parseOpenAiImagesResponse } from '../protocols/openai-images';
 import { mapSyncProviderError, type SyncErrorEnvelope } from '../protocols/sync-errors';
 
-const API_URL = 'https://api.x.ai/v1/images/generations';
+import { toDataUrl } from '../protocols/input-images';
+
+const API_BASE = 'https://api.x.ai/v1/images';
 
 function buildRequestBody(
   req: NormalizedRequest,
   model: string,
   profile: XaiImageProfile,
 ): Record<string, unknown> {
-  const requestedResolution = req.providerOptions?.resolution;
+  const option = req.providerOptions?.resolution;
+  const requestedResolution = typeof option === 'string' ? option.toLowerCase() : undefined;
   const body: Record<string, unknown> = {
     model,
     prompt: req.prompt,
@@ -34,6 +37,9 @@ function buildRequestBody(
   };
   if (req.aspectRatio) body.aspect_ratio = req.aspectRatio;
   if (req.quality) body.quality = req.quality;
+  const images = req.inputImages?.map((image) => ({ type: 'image_url', url: toDataUrl(image) })) ?? [];
+  if (images.length === 1) body.image = images[0];
+  if (images.length > 1) body.images = images;
   return body;
 }
 
@@ -65,9 +71,14 @@ export class XaiProvider implements ImageProvider {
     const spec = xaiModelSpecs.get(model);
     if (!spec) return unsupportedModelSubmitResult(this.id);
 
+    if ((req.inputImages?.length ?? 0) > XAI_MAX_EDIT_IMAGES) {
+      return { kind: 'failed', error: createProviderError(400, 'xAI edits accept up to 5 input images', false) };
+    }
+
     try {
+      const endpoint = req.inputImages?.length ? 'edits' : 'generations';
       const data = await postJsonWithInlineImageResponse(
-        API_URL,
+        `${API_BASE}/${endpoint}`,
         buildRequestBody(req, model, spec.profile),
         this.authHeaders(),
         { timeoutMs: resolveSyncImageGenerationTimeoutMs() },

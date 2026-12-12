@@ -1,4 +1,3 @@
-import type { ProviderCapabilities } from '../types';
 import {
   defineProviderModelSpecs,
   modelCapabilities,
@@ -10,6 +9,7 @@ export type SiliconFlowImageProfile = Readonly<{
   defaultSize: string;
   aspectRatioSizes: Readonly<Record<string, string>>;
   supportsBatchSize: boolean;
+  allowedSizes?: readonly string[];
 }>;
 
 const ASPECT_RATIO_SIZES = {
@@ -17,6 +17,17 @@ const ASPECT_RATIO_SIZES = {
   '3:4': '960x1280',
   '1:2': '720x1440',
   '9:16': '720x1280',
+} as const;
+
+const MOSS_IMAGE_SIZES = {
+  '1:1': '1024x1024',
+  '13:19': '832x1216',
+  '19:13': '1216x832',
+  '7:9': '896x1152',
+  '9:7': '1152x896',
+  '4:7': '768x1344',
+  '7:4': '1344x768',
+  '7:3': '1568x672',
 } as const;
 
 const DEFAULT_REMOTE_IMAGE_HOSTS = ['.siliconflow.cn', '.aliyuncs.com'] as const;
@@ -27,8 +38,11 @@ function imageSpec(
   options: {
     supportsBatchSize: boolean;
     supportsNegativePrompt: boolean;
+    allowedAspectRatioSizes?: Readonly<Record<string, string>>;
   },
 ): ProviderModelSpec<SiliconFlowImageProfile> {
+  const allowedSizes = options.allowedAspectRatioSizes && Object.values(options.allowedAspectRatioSizes);
+  const aspectRatioSizes = options.allowedAspectRatioSizes ?? ASPECT_RATIO_SIZES;
   return {
     capabilities: {
       providerId: 'siliconflow',
@@ -37,8 +51,8 @@ function imageSpec(
       modes: ['text-to-image'],
       // Sync generation remains count=1 in the current job-engine MVP contract.
       maxCount: 1,
-      supportedSizes: ['1024x1024', '960x1280', '768x1024', '720x1440', '720x1280'],
-      supportedAspectRatios: ['1:1', '3:4', '1:2', '9:16'],
+      supportedSizes: allowedSizes ?? ['1024x1024', '960x1280', '768x1024', '720x1440', '720x1280'],
+      supportedAspectRatios: Object.keys(aspectRatioSizes),
       supportsNegativePrompt: options.supportsNegativePrompt,
       supportsSeed: true,
       protocol: 'sync',
@@ -47,7 +61,8 @@ function imageSpec(
     profile: {
       kind: 'images-generation',
       defaultSize: '1024x1024',
-      aspectRatioSizes: ASPECT_RATIO_SIZES,
+      aspectRatioSizes,
+      allowedSizes,
       supportsBatchSize: options.supportsBatchSize,
     },
     imageOutput: {
@@ -66,11 +81,10 @@ const specs = [
     supportsBatchSize: false,
     supportsNegativePrompt: true,
   }),
-  // Launched 2026-11-03 (¥0.30/image). SiliconFlow publishes no per-model
-  // parameter notes yet, so only the shared size/seed contract is declared.
   imageSpec('OpenMOSS-Team/MOSS-Image', 'MOSS-Image', {
     supportsBatchSize: false,
     supportsNegativePrompt: false,
+    allowedAspectRatioSizes: MOSS_IMAGE_SIZES,
   }),
 ] satisfies readonly ProviderModelSpec<SiliconFlowImageProfile>[];
 

@@ -30,6 +30,7 @@
 
 | 模型 ID | 名称 | 分辨率 | 比例 | 说明 |
 |---|---|---|---|---|
+| `gemini-nano-banana-3` | Nano Banana 3 | 1K / 2K / 4K / 8K | 14 种（含 1:4、4:1、1:8、8:1） | 文生图与最多 14 张参考图 |
 | `gemini-nano-banana-2.1` | Nano Banana 2.1 | 1K / 2K / 4K | 14 种（含 1:4、4:1、1:8、8:1） | 2026-10 最新，Nano Banana 2 的升级版 |
 | `gemini-3.1-flash-image` | Nano Banana 2 | 512 / 1K / 2K / 4K | 14 种 | |
 | `gemini-3-pro-image` | Nano Banana Pro | 1K / 2K / 4K | 10 种（无 1:4、4:1、1:8、8:1） | 推理型，适合复杂设计和文字 |
@@ -120,7 +121,14 @@
 
 ## 本项目接入取舍
 
-- 接四个在售模型：`gemini-nano-banana-2.1`、`gemini-3.1-flash-image`、`gemini-3-pro-image`、`gemini-3.1-flash-lite-image`；
+- 接五个在售模型：`gemini-nano-banana-3`、`gemini-nano-banana-2.1`、`gemini-3.1-flash-image`、`gemini-3-pro-image`、`gemini-3.1-flash-lite-image`；
 - `count` 固定为 1；
 - 分辨率默认 `1K`，适配器支持通过 `providerOptions.imageSize` 传其他档位（按模型白名单过滤）；
 - 安全拦截（无图且有 blockReason / 安全类 finishReason）归类为 `content_policy`。
+
+
+Nano Banana 3 的参考图按顺序作为 `inlineData` 放在提示词之前。Google 和 ZenMux 的本地内联输入预算为 20 MB JSON，预留 256 KiB 给提示词和结构开销。当前只接受普通参考图。
+
+8K 以像素面积计，1:1 对应 8192×8192，16:9 对应 10880×6120。Nano Banana 3 的 8K 同步响应允许约 354 MiB JSON，四个渠道的服务端图片存储上限为 264 MiB。其他图像目标的默认值仍为 36 MiB 内联 JSON 和 25 MiB 单图。PNG、JPEG、WebP 走现有签名校验，内联结果按块解码到暂存文件，数据库快照只保存暂存引用。
+
+同步超时仍为 180 秒。HTTP 层会将整段 JSON 缓冲并解析，峰值可能包含响应分块、连续字节缓冲、JSON 字符串和 Base64 字符串。高分辨率并发的内存优化需要覆盖这些阶段。默认 sharp 解码像素上限高于约 67 MP 的 8K 输出，普通结果入库不需要解码整张图。[Google 图片生成指南](https://ai.google.dev/gemini-api/docs/generate-content/image-generation)

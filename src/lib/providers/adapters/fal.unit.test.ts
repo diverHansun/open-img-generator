@@ -197,30 +197,6 @@ describe('FalProvider', () => {
 
   it.each([
     {
-      model: 'fal-ai/gpt-image-1/text-to-image',
-      aspectRatio: undefined,
-      count: 1,
-      expected: {
-        image_size: 'auto',
-        num_images: 1,
-        background: 'auto',
-        quality: 'auto',
-        output_format: 'png',
-      },
-    },
-    {
-      model: 'fal-ai/gpt-image-1.5',
-      aspectRatio: '2:3',
-      count: 2,
-      expected: {
-        image_size: '1024x1536',
-        num_images: 2,
-        background: 'auto',
-        quality: 'high',
-        output_format: 'png',
-      },
-    },
-    {
       model: 'openai/gpt-image-2',
       aspectRatio: '16:9',
       count: 1,
@@ -258,14 +234,6 @@ describe('FalProvider', () => {
   });
 
   it.each([
-    {
-      model: 'fal-ai/gpt-image-1/text-to-image',
-      expected: { quality: 'medium', background: 'transparent', output_format: 'webp' },
-    },
-    {
-      model: 'fal-ai/gpt-image-1.5',
-      expected: { quality: 'medium', background: 'transparent', output_format: 'webp' },
-    },
     {
       model: 'openai/gpt-image-2',
       expected: { quality: 'medium', output_format: 'webp' },

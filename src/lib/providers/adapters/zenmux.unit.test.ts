@@ -155,13 +155,13 @@ describe('ZenmuxProvider', () => {
           arbitrary: 'ignored',
         },
       }),
-      'openai/gpt-image-1.5',
+      'openai/gpt-image-2',
     );
 
     const [, init] = vi.mocked(global.fetch).mock.calls[0] ?? [];
     expect(JSON.parse(String(init?.body))).toEqual({
       prompt: 'A cat wearing a space helmet',
-      model: 'openai/gpt-image-1.5',
+      model: 'openai/gpt-image-2',
       n: 1,
       size: '1024x1024',
       quality: 'medium',

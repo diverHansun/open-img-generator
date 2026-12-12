@@ -1,9 +1,14 @@
+import { MAX_8K_IMAGE_BYTES } from '../../media-output/size-limits';
 import type { ProviderCapabilities } from '../types';
 import {
   defineProviderModelSpecs,
   modelCapabilities,
   type ProviderModelSpec,
 } from '../model-spec';
+import {
+  EXTENDED_GEMINI_ASPECT_RATIOS, GEMINI_INLINE_INPUT_LIMITS,
+  NANO_BANANA_3_MAX_IMAGES, NANO_BANANA_3_SIZES,
+} from './google';
 import { GPT_IMAGE_25_ASPECT_RATIO_SIZES, GPT_IMAGE_QUALITIES } from './openai';
 
 export type ZenmuxImageProfile =
@@ -82,17 +87,23 @@ const GEMINI_ASPECT_RATIOS = [
 function geminiSpec(
   model: string,
   displayName: string,
-  options: { imageSizes: readonly string[]; defaultImageSize: string },
+  options: {
+    imageSizes: readonly string[];
+    defaultImageSize: string;
+    aspectRatios?: readonly string[];
+    maxInputImages?: number;
+  },
 ): ProviderModelSpec<ZenmuxImageProfile> {
   return {
     capabilities: {
       providerId: 'zenmux',
       model,
       displayName,
-      modes: ['text-to-image'],
+      modes: options.maxInputImages ? ['text-to-image', 'image-to-image'] : ['text-to-image'],
+      ...(options.maxInputImages && { imageInput: { maxImages: options.maxInputImages } }),
       maxCount: 1,
       supportedSizes: [...options.imageSizes],
-      supportedAspectRatios: [...GEMINI_ASPECT_RATIOS],
+      supportedAspectRatios: [...(options.aspectRatios ?? GEMINI_ASPECT_RATIOS)],
       supportsNegativePrompt: false,
       supportsSeed: false,
       protocol: 'sync',
@@ -106,7 +117,12 @@ function geminiSpec(
       defaultImageSize: options.defaultImageSize,
       supportedImageSizes: options.imageSizes,
     },
-    imageOutput: { delivery: 'inline', allowedRemoteHosts: [] },
+    imageInputLimits: options.maxInputImages ? GEMINI_INLINE_INPUT_LIMITS : undefined,
+    imageOutput: {
+      delivery: 'inline',
+      allowedRemoteHosts: [],
+      ...(options.imageSizes.includes('8K') ? { maxBytes: MAX_8K_IMAGE_BYTES } : {}),
+    },
   };
 }
 
@@ -136,26 +152,12 @@ const specs = [
       allowedRemoteHosts: ['.zenmux.ai', '.openai.com'],
     },
   },
-  {
-    capabilities: {
-      providerId: 'zenmux',
-      model: 'openai/gpt-image-1.5',
-      displayName: 'GPT Image 1.5',
-      modes: ['text-to-image'],
-      maxCount: 4,
-      supportedSizes: ['1024x1024', '1536x1024', '1024x1536'],
-      supportedAspectRatios: ['1:1', '3:2', '2:3'],
-      supportsNegativePrompt: false,
-      supportsSeed: false,
-      protocol: 'sync',
-      defaultSize: '1024x1024',
-    } satisfies ProviderCapabilities,
-    profile: OPENAI_IMAGE_PROFILE,
-    imageOutput: {
-      delivery: 'mixed',
-      allowedRemoteHosts: ['.zenmux.ai', '.openai.com'],
-    },
-  },
+  geminiSpec('google/gemini-nano-banana-3', 'Nano Banana 3', {
+    imageSizes: NANO_BANANA_3_SIZES,
+    defaultImageSize: '1K',
+    aspectRatios: EXTENDED_GEMINI_ASPECT_RATIOS,
+    maxInputImages: NANO_BANANA_3_MAX_IMAGES,
+  }),
   geminiSpec('google/gemini-2.5-flash-image', 'Nano Banana', {
     imageSizes: ['1K'],
     defaultImageSize: '1K',

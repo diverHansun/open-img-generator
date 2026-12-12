@@ -43,6 +43,7 @@ describe('OpenRouterProvider', () => {
       'openai/gpt-image-2.6-flare',
       'openai/gpt-image-2.5-sunburst',
       'openai/gpt-image-2.5-flare',
+      'google/gemini-nano-banana-3',
       'google/gemini-nano-banana-2.1',
       'x-ai/grok-imagine-image-2.0',
       'qwen/qwen-image-2.1-pro',

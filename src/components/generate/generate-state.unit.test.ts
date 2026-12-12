@@ -15,8 +15,128 @@ import {
   restoreGenerateConfiguration,
   restoreGenerateSession,
   lastSessionStorageKey,
+  modelIdOfKey,
+  normalizeResolution,
+  retiredModelKeys,
+  savedModelKeys,
   summarizeGeneration,
 } from './generate-state';
+
+describe('retired model selections', () => {
+  const saved = JSON.stringify({
+    selectedKeys: ['doubao:doubao-seedream-4-5-251128', 'fal:flux', 'zenmux:openai/gpt-image-1.5'],
+    imageSelectedKeys: ['doubao:doubao-seedream-5-0-260128'],
+    aspectRatio: '1:1',
+    count: 1,
+    seed: '',
+    negativePrompt: '',
+  });
+
+  it('finds retired keys in old saved preferences and the live draft', () => {
+    expect(savedModelKeys(saved)).toEqual([
+      'doubao:doubao-seedream-4-5-251128',
+      'fal:flux',
+      'zenmux:openai/gpt-image-1.5',
+      'doubao:doubao-seedream-5-0-260128',
+    ]);
+    expect(retiredModelKeys([...savedModelKeys(saved), 'fal:fal-ai/gpt-image-1.5', 'fal:flux', null])).toEqual([
+      'doubao:doubao-seedream-4-5-251128',
+      'zenmux:openai/gpt-image-1.5',
+      'doubao:doubao-seedream-5-0-260128',
+      'fal:fal-ai/gpt-image-1.5',
+    ]);
+    expect(modelIdOfKey('zenmux:openai/gpt-image-1.5')).toBe('openai/gpt-image-1.5');
+    expect(savedModelKeys('not json')).toEqual([]);
+    expect(savedModelKeys(null)).toEqual([]);
+  });
+
+  it('restores the active rest of the selection and never re-selects a retired model', () => {
+    const models = buildAvailableModelTargets(providers, []);
+    const restored = restoreGenerateConfiguration(saved, models);
+    expect(restored.selectedKeys).toEqual(['fal:flux']);
+    expect(restored.imageSelectedKeys).toEqual([]);
+
+    // Only retired models were saved: nothing is picked, the user chooses again.
+    const onlyRetired = restoreGenerateConfiguration(
+      JSON.stringify({ ...JSON.parse(saved), selectedKeys: ['doubao:doubao-seedream-4-0-250828'] }),
+      models,
+    );
+    expect(onlyRetired.selectedKeys).toEqual([]);
+    expect(resolveImageModelKeys(['doubao:doubao-seedream-5-0-260128'], null, [])).toEqual([]);
+  });
+
+  it('never substitutes a default for a text or image selection emptied by retirement, across reloads', () => {
+    // Sunburst on OpenRouter and OpenAI are enabled: the first-visit default is available.
+    const sunburstProviders: ProviderInfo[] = [
+      ...providers,
+      ...(['openai', 'openrouter'] as const).map((id) => ({
+        id,
+        displayName: id,
+        models: [{
+          ...providers[0]!.models[0]!, providerId: id,
+          model: id === 'openai' ? 'gpt-image-2.6-sunburst' : 'openai/gpt-image-2.6-sunburst',
+          modes: ['text-to-image' as const, 'image-to-image' as const], imageInput: { maxImages: 16 },
+        }],
+      })),
+    ];
+    const textModels = buildAvailableModelTargets(sunburstProviders, []);
+    const imageModels = buildAvailableModelTargets(sunburstProviders, [], 'image-to-image');
+    expect(resolveImageModelKeys(null, null, imageModels)).toEqual(['openai:gpt-image-2.6-sunburst']);
+
+    let stored = JSON.stringify({
+      selectedKeys: ['doubao:doubao-seedream-4-5-251128'],
+      imageSelectedKeys: ['doubao:doubao-seedream-4-0-250828'],
+      aspectRatio: '1:1',
+      count: 1,
+      seed: '',
+      negativePrompt: '',
+    });
+    for (let reload = 0; reload < 3; reload += 1) {
+      const restored = restoreGenerateConfiguration(stored, textModels, imageModels);
+      // Fresh page: the draft holds no image models yet.
+      const imageKeys = resolveImageModelKeys(null, restored.imageSelectedKeys, imageModels);
+      expect(restored.selectedKeys).toEqual([]);
+      expect(imageKeys).toEqual([]);
+      // What the page writes back is read again on the next reload.
+      stored = JSON.stringify({ ...restored, imageSelectedKeys: imageKeys });
+    }
+
+    // A live draft that still names the retired model is cleared, not replaced.
+    expect(resolveImageModelKeys(['zenmux:openai/gpt-image-1.5'], null, imageModels)).toEqual([]);
+    // Retired keys beside an active one keep only the active one.
+    expect(resolveImageModelKeys(
+      ['fal:fal-ai/gpt-image-1.5', 'openrouter:openai/gpt-image-2.6-sunburst'], null, imageModels,
+    )).toEqual(['openrouter:openai/gpt-image-2.6-sunburst']);
+    // A model only disabled since it was chosen still leads to the first-visit default.
+    const disabled = restoreGenerateConfiguration(
+      JSON.stringify({ ...JSON.parse(stored), imageSelectedKeys: ['doubao:seedream'] }),
+      textModels,
+      imageModels,
+    );
+    expect(disabled.imageSelectedKeys).toBeNull();
+    expect(resolveImageModelKeys(null, disabled.imageSelectedKeys, imageModels))
+      .toEqual(['openai:gpt-image-2.6-sunburst']);
+  });
+
+  it('keeps a saved size tier only while the selected models offer it', () => {
+    const control = {
+      optionKey: 'imageSize' as const,
+      choices: [{ value: '1K', label: '1K' }, { value: '8K', label: '8K' }],
+    };
+    expect(normalizeResolution('8K', control)).toBe('8K');
+    expect(normalizeResolution('4K', control)).toBe('');
+    expect(normalizeResolution('8K', null)).toBe('');
+    const models = buildAvailableModelTargets(providers, []);
+    expect(restoreGenerateConfiguration(
+      JSON.stringify({ ...JSON.parse(saved), resolution: '8K' }),
+      models,
+    ).resolution).toBe('8K');
+    expect(restoreGenerateConfiguration(
+      JSON.stringify({ ...JSON.parse(saved), resolution: 8 }),
+      models,
+    ).selectedKeys).toEqual(models.slice(0, 1).map((model) => model.target.provider + ':' + model.target.model));
+  });
+});
 
 it('remembers the default session for editor results before any manual switch', () => {
   const storage = new Map<string, string>();
@@ -85,6 +205,7 @@ describe('generate state', () => {
       roleNote: true,
       // Saved before quality existed: restores as the provider default.
       quality: '',
+      resolution: '',
       count: 3,
       seed: '42',
       negativePrompt: 'blurry',

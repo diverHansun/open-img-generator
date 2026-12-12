@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 
 import { getModelSpec } from '../providers/model-spec-index';
+import { retiredImageOutput } from '../providers/retired-models';
 import type { ProviderImageOutputSpec } from '../providers/model-spec';
 import type { ProviderId } from '../providers/types';
 import { hostMatchesRule } from '../storage/image-url-policy';
@@ -52,7 +53,7 @@ export function acceptProviderRemoteImage(
   rawUrl: string,
   now = Date.now(),
 ): AcceptedRemoteImage {
-  const output = getModelSpec(provider, model)?.imageOutput;
+  const output = getModelSpec(provider, model)?.imageOutput ?? retiredImageOutput(provider, model);
   if (!output || output.delivery === 'inline') {
     throw new RemoteImageUrlError('Model does not declare remote image output');
   }
@@ -68,7 +69,7 @@ export function acceptProviderRemoteImage(
 
 /** How long a model's signed result URLs stay valid, when the provider documents it. */
 export function providerRemoteTtlMs(provider: ProviderId, model: string): number | undefined {
-  const output = getModelSpec(provider, model)?.imageOutput;
+  const output = getModelSpec(provider, model)?.imageOutput ?? retiredImageOutput(provider, model);
   return output && output.delivery !== 'inline' ? output.remoteTtlMs : undefined;
 }
 
@@ -77,6 +78,6 @@ export function providerRemoteHostRules(
   provider: ProviderId,
   model: string,
 ): readonly string[] {
-  const output = getModelSpec(provider, model)?.imageOutput;
+  const output = getModelSpec(provider, model)?.imageOutput ?? retiredImageOutput(provider, model);
   return output && output.delivery !== 'inline' ? output.allowedRemoteHosts : [];
 }

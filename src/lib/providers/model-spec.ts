@@ -31,6 +31,8 @@ export type ProviderImageOutputSpec = Readonly<{
   /** Exact hosts or reviewed dot-prefixed suffixes such as `.fal.media`. */
   allowedRemoteHosts: readonly string[];
   remoteTtlMs?: number;
+  /** Encoded image file cap for models that exceed the default storage budget. */
+  maxBytes?: number;
 }>;
 
 function validateImageInput({ capabilities, imageInputLimits: limits }: ProviderModelSpec<unknown>) {

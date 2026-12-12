@@ -1,3 +1,4 @@
+import { providerImageMaxBytes } from '../providers/model-spec-index';
 import {
   db,
   listRemoteLocalizationCandidates,
@@ -131,6 +132,7 @@ export async function localizeRemoteImages(
     result.attempted += 1;
     try {
       const stored = await downloadAndStore(candidate.remoteUrl, {
+        maxBytes: providerImageMaxBytes(candidate.provider as ProviderId, candidate.model),
         proxyMappedHostRules: providerRemoteHostRules(
           candidate.provider as ProviderId,
           candidate.model,

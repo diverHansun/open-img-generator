@@ -31,6 +31,8 @@ import {
   readProviderRequestIdFromResponse,
 } from '../error-diagnostics';
 
+import { toDataUrl } from '../protocols/input-images';
+
 const DEFAULT_FAL_BASE_URL = 'https://queue.fal.run';
 
 function falBaseUrl(): URL {
@@ -305,7 +307,19 @@ export class FalProvider implements ImageProvider {
 
     try {
       const body = buildRequestBody(req, spec.profile);
-      const data = await postJson(queueUrl(model), body, this.authHeaders());
+      let endpoint = model;
+      if (req.inputImages?.length) {
+        const input = spec.capabilities.imageInput;
+        if (!input || spec.profile.kind !== 'banana-aspect-ratio' || !spec.profile.editEndpoint) {
+          return unsupportedModelSubmitResult(this.id);
+        }
+        if (req.inputImages.length > input.maxImages) {
+          return { kind: 'failed', error: createProviderError(400, 'Nano Banana 3 accepts up to 14 input images', false) };
+        }
+        endpoint = spec.profile.editEndpoint;
+        body.image_urls = req.inputImages.map(toDataUrl);
+      }
+      const data = await postJson(queueUrl(endpoint), body, this.authHeaders());
       const handle = falHandle(data, model);
       if (!handle) {
         return {

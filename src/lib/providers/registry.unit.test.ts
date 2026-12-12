@@ -32,8 +32,8 @@ describe('registry', () => {
     expect(provider?.capabilities.has('fal-ai/flux/schnell')).toBe(true);
     expect(provider?.capabilities.has('fal-ai/nano-banana-2')).toBe(true);
     expect(provider?.capabilities.has('fal-ai/nano-banana-pro')).toBe(true);
-    expect(provider?.capabilities.has('fal-ai/gpt-image-1/text-to-image')).toBe(true);
-    expect(provider?.capabilities.has('fal-ai/gpt-image-1.5')).toBe(true);
+    expect(provider?.capabilities.has('fal-ai/gpt-image-1/text-to-image')).toBe(false);
+    expect(provider?.capabilities.has('fal-ai/gpt-image-1.5')).toBe(false);
     expect(provider?.capabilities.has('openai/gpt-image-2')).toBe(true);
     expect(provider?.capabilities.has('fal-ai/gpt-image-1-mini')).toBe(false);
   });
@@ -43,7 +43,7 @@ describe('registry', () => {
     const provider = getById('zenmux');
     expect(provider).toBeDefined();
     expect(provider?.id).toBe('zenmux');
-    expect(provider?.capabilities.has('openai/gpt-image-1.5')).toBe(true);
+    expect(provider?.capabilities.has('openai/gpt-image-1.5')).toBe(false);
   });
 
   it('returns siliconflow provider when SILICONFLOW_API_KEY is set', () => {
@@ -66,10 +66,10 @@ describe('registry', () => {
     const provider = getById('doubao');
     expect(provider).toBeDefined();
     expect(provider?.id).toBe('doubao');
-    expect(provider?.capabilities.has('doubao-seedream-4-0-250828')).toBe(true);
-    expect(provider?.capabilities.has('doubao-seedream-4-5-251128')).toBe(true);
-    expect(provider?.capabilities.has('doubao-seedream-5-0-lite-260128')).toBe(true);
-    expect(provider?.capabilities.has('doubao-seedream-5-0-260128')).toBe(true);
+    expect(provider?.capabilities.has('doubao-seedream-4-0-250828')).toBe(false);
+    expect(provider?.capabilities.has('doubao-seedream-4-5-251128')).toBe(false);
+    expect(provider?.capabilities.has('doubao-seedream-5-0-lite-260128')).toBe(false);
+    expect(provider?.capabilities.has('doubao-seedream-5-0-260128')).toBe(false);
     expect(provider?.capabilities.has('doubao-seedream-5-0-flash-260915')).toBe(true);
   });
 

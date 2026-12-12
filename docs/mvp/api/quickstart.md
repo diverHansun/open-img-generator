@@ -91,7 +91,7 @@ REQUEST_ID=$(node -p 'crypto.randomUUID()')
 jq -n --arg rid "$REQUEST_ID" --arg session "$SESSION" --arg image "$(jq -r .id <<< "$UPLOAD")" '{
   clientRequestId: $rid, sessionId: $session, mode: "image-to-image",
   prompt: "保留主体，把背景换成傍晚的海边",
-  targets: [{ provider: "doubao", model: "doubao-seedream-4-0-250828" }],
+  targets: [{ provider: "doubao", model: "doubao-seedream-4-0-20260415" }],
   inputs: [{ number: 1, role: "main", source: "uploaded", id: $image }]
 }' | curl -fsS -b cookies.txt http://127.0.0.1:3000/api/generations \
   -H 'Content-Type: application/json' --data-binary @-
