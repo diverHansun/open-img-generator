@@ -46,6 +46,7 @@ import {
   generateConfigurationStorageKey,
   generateTaskReducer,
   lastSessionStorageKey,
+  restoreGenerateSession,
   normalizeQuality,
   parseGenerateCountInput,
   restoreGenerateConfiguration,
@@ -67,17 +68,6 @@ type LoadState =
 
 function modelKey(target: GenerationTarget): string {
   return target.provider + ':' + target.model;
-}
-
-function readLastSession(projectId: string, sessions: Session[]): string {
-  try {
-    const stored = window.localStorage.getItem(lastSessionStorageKey(projectId));
-    if (stored && sessions.some((session) => session.id === stored)) return stored;
-    if (stored) window.localStorage.removeItem(lastSessionStorageKey(projectId));
-  } catch {
-    // A blocked localStorage must not make Generate unusable.
-  }
-  return sessions[0]?.id ?? '';
 }
 
 function rememberLastSession(projectId: string, sessionId: string): void {
@@ -195,7 +185,7 @@ export function GenerateScreen({
             ? listedSessions
             : [await runtime.client.ensureInitialSession(projectId)];
         if (controller.signal.aborted) return;
-        const active = readLastSession(projectId, sessions);
+        const active = restoreGenerateSession(projectId, sessions);
         const models = buildAvailableModelTargets(
           providers,
           preferenceResult.items,

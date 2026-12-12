@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { GenerationView, ProviderInfo } from '@/lib/web-client';
 
@@ -13,8 +13,22 @@ import {
   parseGenerateCountInput,
   qualityOptions,
   restoreGenerateConfiguration,
+  restoreGenerateSession,
+  lastSessionStorageKey,
   summarizeGeneration,
 } from './generate-state';
+
+it('remembers the default session for editor results before any manual switch', () => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal('window', { localStorage: { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) } });
+  try {
+    expect(restoreGenerateSession('p', [{ id: 'first' }])).toBe('first');
+    expect(storage.get(lastSessionStorageKey('p'))).toBe('first');
+    expect(restoreGenerateSession('p', [{ id: 'other' }, { id: 'first' }])).toBe('first');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 const providers: ProviderInfo[] = [
   {

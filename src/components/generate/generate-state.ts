@@ -89,6 +89,21 @@ export function lastSessionStorageKey(projectId: string): string {
   return 'lastSession:' + projectId;
 }
 
+/** The editor also needs the active session before the first manual switch. */
+export function restoreGenerateSession(projectId: string, sessions: readonly { id: string }[]): string {
+  const key = lastSessionStorageKey(projectId);
+  const fallback = sessions[0]?.id ?? '';
+  try {
+    const stored = window.localStorage.getItem(key);
+    if (stored && sessions.some((session) => session.id === stored)) return stored;
+    if (fallback) window.localStorage.setItem(key, fallback);
+    else if (stored) window.localStorage.removeItem(key);
+  } catch {
+    // A blocked localStorage must not make Generate unusable.
+  }
+  return fallback;
+}
+
 export type GenerateConfiguration = {
   selectedKeys: string[];
   /** Image-to-image keeps its own selection; null until first chosen. */
