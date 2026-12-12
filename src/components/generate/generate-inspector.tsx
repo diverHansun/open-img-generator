@@ -52,6 +52,7 @@ export type GenerateInspectorProps = {
   controls: GenerationControls;
   aspectRatio: string;
   quality: string;
+  resolution: string;
   count: number;
   countInput: string;
   seed: string;
@@ -59,6 +60,7 @@ export type GenerateInspectorProps = {
   onToggleModel: (key: string) => void;
   onAspectRatioChange: (value: string) => void;
   onQualityChange: (value: string) => void;
+  onResolutionChange: (value: string) => void;
   onCountChange: (value: string) => void;
   onSeedChange: (value: string) => void;
   onNegativePromptChange: (value: string) => void;
@@ -77,12 +79,14 @@ export function GenerateInspector({
   controls,
   aspectRatio,
   quality,
+  resolution,
   countInput,
   seed,
   negativePrompt,
   onToggleModel,
   onAspectRatioChange,
   onQualityChange,
+  onResolutionChange,
   onCountChange,
   onSeedChange,
   onNegativePromptChange,
@@ -95,6 +99,11 @@ export function GenerateInspector({
   const qualityChoices = qualityOptions(controls.qualities);
   const qualityHintId = 'generation-quality-hint';
   const showQualityHint = SLOW_COSTLY_QUALITIES.has(quality);
+  const resolutionChoices = controls.resolution
+    ? [{ value: '', label: t('generate.resolutionDefault') }, ...controls.resolution.choices]
+    : [];
+  const resolutionHintId = 'generation-resolution-hint';
+  const showResolutionHint = resolution.toUpperCase() === '8K';
   const imageMode = mode === 'image-to-image';
   // '' omits the ratio: the server follows the main image, else the model default.
   const ratioChoices = imageMode ? ['', ...controls.aspectRatios] : controls.aspectRatios;
@@ -145,6 +154,35 @@ export function GenerateInspector({
             {showQualityHint ? (
               <p id={qualityHintId} className={styles.qualityHint} role="status">
                 {t('generate.qualityCostlyHint')}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {resolutionChoices.length > 0 ? (
+          <div className={styles.paramRow}>
+            <span className={styles.paramLabel}>{t('generate.resolution')}</span>
+            <div
+              className={styles.segs}
+              role="group"
+              aria-label={t('generate.resolution')}
+              aria-describedby={showResolutionHint ? resolutionHintId : undefined}
+            >
+              {resolutionChoices.map((choice) => (
+                <button
+                  key={choice.value || 'default'}
+                  type="button"
+                  className={choice.value === resolution ? styles.segOn : styles.segOpt}
+                  aria-pressed={choice.value === resolution}
+                  onClick={() => onResolutionChange(choice.value)}
+                >
+                  {choice.label}
+                </button>
+              ))}
+            </div>
+            {showResolutionHint ? (
+              <p id={resolutionHintId} className={styles.qualityHint} role="status">
+                {t('generate.resolution8kHint')}
               </p>
             ) : null}
           </div>

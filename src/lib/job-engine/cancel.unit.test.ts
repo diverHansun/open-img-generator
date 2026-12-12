@@ -49,7 +49,7 @@ function seedJob(
       id: 'job-cancel',
       generationId: 'gen-cancel',
       provider: 'doubao',
-      model: 'doubao-seedream-4-0-250828',
+      model: 'doubao-seedream-4-0-20260415',
       status: options.handle ? 'running' : 'pending',
       phase: options.handle ? 'polling' : 'queued',
       requestSnapshot: createRequestSnapshot({ prompt: 'cancel test' }),
@@ -66,7 +66,7 @@ function seedJob(
       .set({
         providerHandle: JSON.stringify({
           providerId: 'doubao',
-          model: 'doubao-seedream-4-0-250828',
+          model: 'doubao-seedream-4-0-20260415',
           externalId: 'doubao-task',
           statusUrl: 'https://status.example.test/doubao-task',
           responseUrl: 'https://response.example.test/doubao-task',
@@ -446,7 +446,7 @@ describe('durable cancellation', () => {
       kind: 'async',
       handle: {
         providerId: 'doubao',
-        model: 'doubao-seedream-4-0-250828',
+        model: 'doubao-seedream-4-0-20260415',
         externalId: 'late-handle',
         statusUrl: 'https://status.example.test/late-handle',
         responseUrl: 'https://response.example.test/late-handle',
@@ -479,7 +479,7 @@ describe('durable cancellation', () => {
     const job = {
       generationId: 'gen-fanout-cancel',
       provider: 'doubao',
-      model: 'doubao-seedream-4-0-250828',
+      model: 'doubao-seedream-4-0-20260415',
       status: 'pending' as const,
       phase: 'queued' as const,
       requestSnapshot: createRequestSnapshot({ prompt: 'cancel fanout' }),

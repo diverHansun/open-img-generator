@@ -13,6 +13,7 @@ import {
 } from '@/components/generation/job-error';
 import { reconcileGenerationSnapshot } from '@/components/generation/generation-view-state';
 import { GenerationStatus } from '@/components/generation/generation-status';
+import { RetiredModelBadge } from '@/components/generation/retired-model-badge';
 import { useLocale } from '@/components/i18n/locale-provider';
 import {
   favoriteErrorNotice,
@@ -461,6 +462,7 @@ export function GenerationDetailDialog({
                       <div className={styles.jobIdentity}>
                         <strong>{job.provider}</strong>
                         <span>{job.model}</span>
+                        <RetiredModelBadge provider={job.provider} model={job.model} />
                       </div>
                       <GenerationStatus status={job.status} compact />
                       <span className={styles.jobCount}>

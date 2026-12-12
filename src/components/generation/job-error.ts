@@ -12,6 +12,7 @@ const JOB_ERROR_MESSAGE_KEYS = {
   CANCEL_UNCONFIRMED: 'generation.jobError.cancelUnconfirmed',
   INTERNAL_ERROR: 'generation.jobError.generic',
   INVALID_HANDLE: 'generation.jobError.generic',
+  MODEL_RETIRED: 'generation.jobError.modelRetired',
   PROVIDER_NOT_FOUND: 'generation.jobError.provider',
   STORAGE_ERROR: 'generation.jobError.storage',
   PROVIDER_OUTCOME_UNKNOWN: 'generation.jobError.outcomeUnknown',

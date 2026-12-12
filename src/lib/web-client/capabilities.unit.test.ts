@@ -46,6 +46,7 @@ describe('web-client capabilities', () => {
       canSetSeed: false,
       canSetNegativePrompt: false,
       maxImages: 0,
+      resolution: null,
     });
   });
 

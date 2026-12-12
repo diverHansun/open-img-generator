@@ -46,6 +46,11 @@ const RESERVED_KEYS = new Set([
   'stream',
   'response_format',
   'watermark',
+  'sequential_image_generation_options',
+  'layer_decomposition',
+  'layer_decomposition_options',
+  'output_format',
+  'background',
 ]);
 
 function baseUrl(): URL {
@@ -73,8 +78,11 @@ function resolveSize(
   req: NormalizedRequest,
   profile: Extract<DoubaoImageProfile, { kind: 'seedream-images' }>,
 ): string {
-  if (req.width && req.height) return `${req.width}x${req.height}`;
-  return profile.aspectRatioSizes[req.aspectRatio ?? ''] ?? profile.defaultSize;
+  const requestedTier = req.providerOptions?.size;
+  const tier = typeof requestedTier === 'string' && Object.hasOwn(profile.sizesByTier, requestedTier)
+    ? requestedTier : profile.defaultSize;
+  const sizes = profile.sizesByTier[tier];
+  return req.aspectRatio && Object.hasOwn(sizes, req.aspectRatio) ? sizes[req.aspectRatio] : tier;
 }
 
 function parseDimensions(size: string): { width: number | null; height: number | null } {
@@ -89,6 +97,7 @@ function contentTypeFromUrl(url: string): string {
     const pathname = new URL(url).pathname.toLowerCase();
     if (pathname.endsWith('.jpg') || pathname.endsWith('.jpeg')) return 'image/jpeg';
     if (pathname.endsWith('.webp')) return 'image/webp';
+    if (pathname.endsWith('.png')) return 'image/png';
   } catch {
     // Keep the API's documented JPEG default for non-URL references.
   }
@@ -99,20 +108,28 @@ function buildRequestBody(
   req: NormalizedRequest,
   model: string,
   profile: Extract<DoubaoImageProfile, { kind: 'seedream-images' }>,
+  size: string,
 ): Record<string, unknown> {
-  const size = resolveSize(req, profile);
   const body: Record<string, unknown> = {
     model,
     prompt: req.prompt,
     size,
-    sequential_image_generation: 'disabled',
-    stream: false,
+    ...(profile.supportsSequential ? { sequential_image_generation: 'disabled', stream: false } : {}),
     response_format: profile.responseFormat,
     watermark: true,
   };
-  if (req.seed !== undefined) body.seed = req.seed;
   if (req.inputImages?.length) {
     body.image = req.inputImages.map(toDataUrl);
+  }
+
+  if (!profile.supportsSequential) {
+    const format = req.providerOptions?.output_format;
+    const background = req.providerOptions?.background;
+    if (format === 'png' || format === 'jpeg') body.output_format = format;
+    if (background === 'opaque' || background === 'transparent' ||
+        (background === 'auto' && profile.defaultOutputFormat === 'png')) {
+      body.background = background;
+    }
   }
 
   for (const [key, value] of Object.entries(req.providerOptions ?? {})) {
@@ -170,7 +187,7 @@ function parseVideo(payload: unknown): ProviderVideoRef[] {
   }];
 }
 
-function parseImages(payload: unknown, requestedSize: string): ProviderImageRef[] {
+function parseImages(payload: unknown, requestedSize: string, outputFormat: string): ProviderImageRef[] {
   if (!payload || typeof payload !== 'object') return [];
   const rawData = (payload as Record<string, unknown>).data;
   if (!Array.isArray(rawData)) return [];
@@ -187,7 +204,7 @@ function parseImages(payload: unknown, requestedSize: string): ProviderImageRef[
       typeof image.content_type === 'string'
         ? image.content_type
         : base64
-          ? 'image/jpeg'
+          ? `image/${outputFormat}`
           : url
             ? contentTypeFromUrl(url)
             : 'image/jpeg';
@@ -234,13 +251,27 @@ export class DoubaoProvider implements ImageProvider {
               }),
             };
       }
+      const { width, height } = req;
+      if (width !== undefined && height !== undefined) {
+        const pixels = width * height;
+        const ratio = width / height;
+        if (pixels < 921_600 || pixels > spec.profile.maxPixels || ratio < 1 / 16 || ratio > 16) {
+          return { kind: 'failed', error: createProviderError(400, 'Image dimensions are outside the Seedream model limits', false) };
+        }
+      }
+      const size = width !== undefined && height !== undefined
+        ? `${width}x${height}`
+        : resolveSize(req, spec.profile);
+      const body = buildRequestBody(req, model, spec.profile, size);
       const data = await postJsonWithInlineImageResponse(
         apiUrl(),
-        buildRequestBody(req, model, spec.profile),
+        body,
         this.authHeaders(),
         { timeoutMs: resolveSyncImageGenerationTimeoutMs() },
       );
-      const images = parseImages(data, resolveSize(req, spec.profile));
+      const outputFormat = typeof body.output_format === 'string'
+        ? body.output_format : spec.profile.defaultOutputFormat;
+      const images = parseImages(data, size, outputFormat);
       if (images.length === 0) {
         return {
           kind: 'failed',

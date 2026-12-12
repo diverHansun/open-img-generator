@@ -144,3 +144,19 @@ const res = await sf.images.generate({
 - [ ] 图生图协议细节（哪些模型支持 / 字段名 / 限制）
 - [ ] 是否提供"webhook 回调"或"异步任务 ID"端点
 - [ ] 海外站点对 `prompt` 中中文内容的支持情况
+
+
+### MOSS-Image
+
+`OpenMOSS-Team/MOSS-Image` 使用独立的比例与像素尺寸映射。显式宽高也必须命中这八个尺寸。[SiliconFlow 请求规范](https://api-docs.siliconflow.cn/docs/api/images-generations-post)
+
+| 比例 | `image_size` |
+| --- | --- |
+| 1:1 | 1024x1024 |
+| 13:19 | 832x1216 |
+| 19:13 | 1216x832 |
+| 7:9 | 896x1152 |
+| 9:7 | 1152x896 |
+| 4:7 | 768x1344 |
+| 7:4 | 1344x768 |
+| 7:3 | 1568x672 |

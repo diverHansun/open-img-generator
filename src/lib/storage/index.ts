@@ -164,7 +164,7 @@ function normalizeImageContentType(value: string | null | undefined): string | n
   return INLINE_IMAGE_CONTENT_TYPES.has(contentType) ? contentType : null;
 }
 
-function parseInlineImageDataUrl(dataUrl: string): {
+function parseInlineImageDataUrl(dataUrl: string, maxBytes: number): {
   contentType: string;
   encoded: string;
 } {
@@ -176,7 +176,7 @@ function parseInlineImageDataUrl(dataUrl: string): {
   }
   const encoded = match[2]!;
   if (encoded.length % 4 === 1) throw new StorageError('Invalid Base64 image data URL');
-  const maxEncodedBytes = Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 4;
+  const maxEncodedBytes = Math.ceil((maxBytes * 4) / 3) + 4;
   if (encoded.length > maxEncodedBytes) {
     throw new StorageError('Inline image exceeds the maximum allowed size');
   }
@@ -209,6 +209,7 @@ function removeTemporaryFile(temporaryPath: string): void {
 function writeBase64ToTemporary(
   encoded: string,
   temporaryPath: string,
+  maxBytes: number,
 ): { sizeBytes: number; prefix: BytePrefix } {
   // 64 KiB is divisible by four, so every non-final Base64 quantum can be
   // decoded independently without carrying parser state between chunks.
@@ -223,7 +224,7 @@ function writeBase64ToTemporary(
       const padding = isLast ? '='.repeat((4 - (source.length % 4)) % 4) : '';
       const chunk = Buffer.from(`${source}${padding}`, 'base64');
       sizeBytes += chunk.byteLength;
-      if (sizeBytes > MAX_IMAGE_BYTES) {
+      if (sizeBytes > maxBytes) {
         throw new StorageError('Inline image exceeds the maximum allowed size');
       }
       if (chunk.byteLength > 0) fs.writeSync(file, chunk);
@@ -393,9 +394,10 @@ export function isStagedImageRef(value: unknown): value is `staging:${string}` {
 export function stageInlineImage(
   dataUrl: string,
   expectedContentType?: string,
+  maxBytes = MAX_IMAGE_BYTES,
 ): { reference: string; contentType: string; sizeBytes: number } {
   ensureRootExists();
-  const { contentType, encoded } = parseInlineImageDataUrl(dataUrl);
+  const { contentType, encoded } = parseInlineImageDataUrl(dataUrl, maxBytes);
   const normalizedExpected = normalizeImageContentType(expectedContentType);
   if (expectedContentType && !normalizedExpected) {
     throw new StorageError('Inline image content type is not supported');
@@ -409,7 +411,7 @@ export function stageInlineImage(
   const finalPath = path.join(root, `${id}${extensionFromContentType(contentType)}`);
   fs.mkdirSync(root, { recursive: true });
   try {
-    const written = writeBase64ToTemporary(encoded, temporaryPath);
+    const written = writeBase64ToTemporary(encoded, temporaryPath, maxBytes);
     assertImageMagic(contentType, written.prefix);
     fs.renameSync(temporaryPath, finalPath);
   } catch (err) {
@@ -436,12 +438,12 @@ export function removeStagedImage(reference: string): void {
   }
 }
 
-function materializeStagedImage(reference: string): DownloadAndStoreResult {
+function materializeStagedImage(reference: string, maxBytes: number): DownloadAndStoreResult {
   ensureRootExists();
   const staged = findStagedFile(reference);
   if (!staged) throw new StorageError('Staged image is unavailable');
   const sizeBytes = fs.statSync(staged.absolutePath).size;
-  if (sizeBytes === 0 || sizeBytes > MAX_IMAGE_BYTES) {
+  if (sizeBytes === 0 || sizeBytes > maxBytes) {
     throw new StorageError('Staged image is invalid');
   }
   const prefix = Buffer.alloc(12);
@@ -466,7 +468,7 @@ function materializeStagedImage(reference: string): DownloadAndStoreResult {
   return { storagePath, contentType: staged.contentType, sizeBytes };
 }
 
-export type DownloadAndStoreOptions = RemoteImageUrlPolicyOptions;
+export type DownloadAndStoreOptions = RemoteImageUrlPolicyOptions & { maxBytes?: number };
 
 async function fetchRemoteImage(
   initialUrl: string,
@@ -553,15 +555,16 @@ export async function downloadAndStore(
   options: DownloadAndStoreOptions = {},
 ): Promise<DownloadAndStoreResult> {
   ensureRootExists();
-  if (isStagedImageRef(url)) return materializeStagedImage(url);
+  const maxBytes = options.maxBytes ?? MAX_IMAGE_BYTES;
+  if (isStagedImageRef(url)) return materializeStagedImage(url, maxBytes);
   if (url.startsWith(STAGING_PREFIX)) {
     throw new StorageError('Invalid staged image reference');
   }
 
   if (url.startsWith('data:')) {
-    const staged = stageInlineImage(url);
+    const staged = stageInlineImage(url, undefined, maxBytes);
     try {
-      return materializeStagedImage(staged.reference);
+      return materializeStagedImage(staged.reference, maxBytes);
     } finally {
       removeStagedImage(staged.reference);
     }
@@ -583,7 +586,7 @@ export async function downloadAndStore(
   let sourcePath: string | null = null;
   try {
     sourcePath = temporaryPath();
-    const written = await writeResponseToTemporary(response, sourcePath);
+    const written = await writeResponseToTemporary(response, sourcePath, maxBytes);
     // Provider CDNs do not consistently preserve Content-Type through
     // watermarking and signed-URL layers. The allowlisted binary signature is
     // authoritative, so a valid image remains usable even when its HTTP
@@ -631,11 +634,12 @@ export async function downloadAndStore(
  */
 export async function storeBrowserImageStream(
   body: ReadableStream<Uint8Array>,
+  maxBytes = MAX_IMAGE_BYTES,
 ): Promise<DownloadAndStoreResult> {
   let sourcePath: string | null = null;
   try {
     sourcePath = temporaryPath();
-    const written = await writeResponseToTemporary(new Response(body), sourcePath);
+    const written = await writeResponseToTemporary(new Response(body), sourcePath, maxBytes);
     const contentType = imageContentTypeFromMagic(written.prefix);
     if (!contentType) {
       throw new StorageError('Browser-relayed image binary signature is not supported', {

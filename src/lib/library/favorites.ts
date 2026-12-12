@@ -1,3 +1,4 @@
+import { providerImageMaxBytes } from '../providers/model-spec-index';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, isNotNull, isNull, lt, or, type SQL } from 'drizzle-orm';
 import {
@@ -145,6 +146,7 @@ async function ensureManagedImage(imageId: string, client: DbClient, onManaged?:
   }
   const job = getGenerationJob(image.generationJobId, client);
   const stored = await downloadAndStore(image.remoteUrl, {
+    maxBytes: job ? providerImageMaxBytes(job.provider as ProviderId, job.model) : undefined,
     proxyMappedHostRules: job ? providerRemoteHostRules(job.provider as ProviderId, job.model) : [],
   });
   return promoteStoredImage(imageId, stored, client, onManaged);

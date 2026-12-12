@@ -137,7 +137,7 @@ it('pre-reads a generated main with missing dimensions, preserves original rows 
   db.run(sql`INSERT INTO images (id,generation_job_id,"index",content_type,storage_path,created_at)
     VALUES ('i','j',0,'image/png',${file},'now')`);
   const generated = { ...main, source: 'generated' as const, id: 'i' };
-  const second = { ...seedream, model: 'doubao-seedream-4-5-251128' };
+  const second = { ...seedream, model: 'doubao-seedream-5-0-pro-260628' };
   const capabilities = adapter().capabilities;
   const original = capabilities.get(second.model)!;
   capabilities.set(second.model, { ...original, supportedAspectRatios: ['1:1'] });

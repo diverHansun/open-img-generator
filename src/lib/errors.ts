@@ -6,6 +6,13 @@ export class AppError extends Error {
 }
 
 export class ValidationError extends AppError {}
+export const RETIRED_MODEL_MESSAGE = 'This image model was retired. Choose an available model and submit again.';
+
+export class RetiredModelError extends ValidationError {
+  constructor() {
+    super(RETIRED_MODEL_MESSAGE);
+  }
+}
 export class FieldValidationError extends ValidationError {
   constructor(message: string, public readonly details: {
     inputNumber?: number; annotationNumber?: number; field?: string; reason?: string;

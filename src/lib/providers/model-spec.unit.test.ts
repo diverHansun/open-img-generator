@@ -98,8 +98,8 @@ it('caps the total encoded data-URL input at 40 MiB', () => {
 });
 
 it.each([
-  ['4-0-250828', 14], ['4-5-251128', 14], ['5-0-lite-260128', 14],
-  ['5-0-260128', 10], ['5-0-flash-260915', 10],
+  ['4-0-20260415', 14], ['5-0-pro-260628', 10],
+  ['5-5-261028', 10], ['5-0-flash-260915', 10],
 ] as const)('applies the Ark constraints for seedream-%s', (id, maxImages) => {
   const spec = getModelSpec('doubao', 'doubao-seedream-' + id)!;
   expect(spec.imageInputLimits).toMatchObject({

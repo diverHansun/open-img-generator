@@ -1,6 +1,8 @@
-import { db } from '../../../../../lib/db';
+import { db, getGenerationJob, getImage } from '../../../../../lib/db';
 import { ValidationError } from '../../../../../lib/errors';
 import { isRemoteImagePinRequired, pinRemoteImage, pinRemoteImageFromServer } from '../../../../../lib/library';
+import { providerImageMaxBytes } from '../../../../../lib/providers/model-spec-index';
+import type { ProviderId } from '../../../../../lib/providers/types';
 import { storeBrowserImageStream } from '../../../../../lib/storage';
 import { handleApiError } from '../../../error-handler';
 
@@ -38,7 +40,10 @@ export async function POST(
     }
     if (!request.body) throw new ValidationError('Browser image relay body is required');
     if (!isRemoteImagePinRequired(id, db)) return new Response(null, { status: 200 });
-    const stored = await storeBrowserImageStream(request.body);
+    const image = getImage(id, db);
+    const job = getGenerationJob(image.generationJobId, db);
+    const maxBytes = job && providerImageMaxBytes(job.provider as ProviderId, job.model);
+    const stored = await storeBrowserImageStream(request.body, maxBytes);
     pinRemoteImage(id, stored, db);
     return new Response(null, { status: 204 });
   } catch (err) {

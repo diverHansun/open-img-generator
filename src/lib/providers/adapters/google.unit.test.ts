@@ -98,8 +98,9 @@ describe('GoogleProvider', () => {
     });
   });
 
-  it('declares the four current Nano Banana models', () => {
+  it('declares the five current Nano Banana models', () => {
     expect([...provider.capabilities.keys()]).toEqual([
+      'gemini-nano-banana-3',
       'gemini-nano-banana-2.1',
       'gemini-3.1-flash-image',
       'gemini-3-pro-image',

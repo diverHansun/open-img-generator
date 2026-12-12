@@ -36,6 +36,11 @@ export class ApiClientError extends Error {
 }
 
 const MAX_RETRY_AFTER_MS = 5 * 60 * 1_000;
+// Browser-only fallback when the server cannot reach a provider's CDN. The
+// relayed body passes Next middleware, which keeps only the first 30 MB
+// (`middlewareClientMaxBodySize` in next.config.mjs) and would store a
+// truncated file. Keep this cap below that limit. Ordinary pins, previews and
+// downloads of 8K results go through the server and are not bound by it.
 const MAX_BROWSER_RELAY_IMAGE_BYTES = 25 * 1024 * 1024;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
 const BROWSER_RELAY_STORAGE_CATEGORIES = new Set([

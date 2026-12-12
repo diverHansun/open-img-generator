@@ -4,6 +4,7 @@ import * as React from 'react';
 import { ArrowRight, Download, ImageOff, Trash2 } from 'lucide-react';
 
 import { FavoriteButton } from '@/components/generation/favorite-button';
+import { RetiredModelBadge } from '@/components/generation/retired-model-badge';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { Button } from '@/components/ui/button';
 import {
@@ -155,7 +156,10 @@ export function ImagePreviewDialog({
             {model ? (
               <div>
                 <dt>{t('dialogs.model')}</dt>
-                <dd className={styles.mono}>{model}</dd>
+                <dd className={styles.mono}>
+                  {model}
+                  <RetiredModelBadge provider={provider} model={model} />
+                </dd>
               </div>
             ) : null}
             {favoritedAt ? (

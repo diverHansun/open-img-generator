@@ -77,6 +77,7 @@
 | `openai/gpt-image-2.6-flare` | GPT Image 2.6 Flare | OpenAI | 1–10 | 同 2.5 | — | 同上 | 同上 | 同上 |
 | `openai/gpt-image-2.5-sunburst` | GPT Image 2.5 Sunburst | OpenAI | 1–10 | `1:1` `3:2` `2:3` `4:3` `3:4` `16:9` `9:16` `21:9` `auto` | — | `auto` `low` `medium` `high` `xhigh` `max` | background、output_compression；透传 `moderation` | 按 token：图片输出 $30/1M |
 | `openai/gpt-image-2.5-flare` | GPT Image 2.5 Flare | OpenAI | 1–10 | 同上 | — | 同上 | 同上 | 同上 |
+| `google/gemini-nano-banana-3` | Nano Banana 3 | Google | 1 | `1:1` `1:4` `1:8` `2:3` `3:2` `3:4` `4:1` `4:3` `4:5` `5:4` `8:1` `9:16` `16:9` `21:9` | `1K` `2K` `4K` `8K` | — | 同一路由处理普通参考图 |
 | `google/gemini-nano-banana-2.1` | Nano Banana 2.1 | Google AI Studio | 1 | `1:1` `1:4` `1:8` `2:3` `3:2` `3:4` `4:1` `4:3` `4:5` `5:4` `8:1` `9:16` `16:9` `21:9` | `1K` `2K` `4K` | — | 透传 `cachedContent` | 按 token：图片输出 $30/1M |
 | `x-ai/grok-imagine-image-2.0` | Grok Imagine Image 2.0 | xAI | 1 | `1:1` `3:4` `4:3` `9:16` `16:9` `2:3` `3:2` `9:19.5` `19.5:9` `9:20` `20:9` `1:2` `2:1` `auto` | `1K` `2K` | `low` `medium` | — | low 1K $0.04 / 2K $0.06；medium 1K $0.06 / 2K $0.08 |
 | `qwen/qwen-image-2.1-pro` | Qwen Image 2.1 Pro | Alibaba Cloud Int. | 1–6 | `1:1` `1:2` `1:4` `2:1` `2:3` `3:2` `3:4` `4:1` `4:3` `4:5` `5:4` `9:16` `16:9` | `1K` `2K` | — | seed | $0.046 / 张 |
@@ -92,6 +93,7 @@
 |---|---:|---|
 | `openai/gpt-image-2.6-sunburst`、`openai/gpt-image-2.6-flare` | 16 | 支持 `markup`（已接入并通过 MSW 契约验收，LIVE-1 待授权） |
 | `openai/gpt-image-2.5-sunburst`、`openai/gpt-image-2.5-flare` | 16 | 本期不声明 `markup` |
+| `google/gemini-nano-banana-3` | 14 | — |
 | `google/gemini-nano-banana-2.1` | 14 | — |
 | `x-ai/grok-imagine-image-2.0` | 5 | — |
 | `qwen/qwen-image-2.1-pro`、`qwen/qwen-image-2.1-turbo` | 10 | — |
@@ -117,3 +119,5 @@
 - GPT Image 两个模型开放全部质量档位（含 `xhigh` / `max`），选中高档位时界面提示"较贵、较慢"；
 - 只发送端点声明过的参数，避免不同上游对未知参数的处理不一致；
 - 不设置 `provider` 路由，交给 OpenRouter 默认策略。
+
+Nano Banana 3 通过 `providerOptions.resolution` 指定档位（默认 `1K`），参考图仍走有序 `input_references`。[OpenRouter 端点目录](https://openrouter.ai/api/v1/images/models/google/gemini-nano-banana-3/endpoints)

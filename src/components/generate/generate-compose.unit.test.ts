@@ -39,11 +39,12 @@ function render(overrides: Partial<GenerateComposeProps> = {}) {
     models: [],
     selectedKeys: new Set(),
     controls: {
-      aspectRatios: [], qualities: [], maxCount: 0, canSetSeed: false, canSetNegativePrompt: false, maxImages: 0,
+      aspectRatios: [], qualities: [], maxCount: 0, canSetSeed: false, canSetNegativePrompt: false, maxImages: 0, resolution: null,
     },
     prompt: 'Keep this draft',
     aspectRatio: '',
     quality: '',
+    resolution: '',
     count: 1,
     countInput: '1',
     seed: '',
@@ -63,6 +64,7 @@ function render(overrides: Partial<GenerateComposeProps> = {}) {
     onToggleModel: vi.fn(),
     onAspectRatioChange: vi.fn(),
     onQualityChange: vi.fn(),
+    onResolutionChange: vi.fn(),
     onCountChange: vi.fn(),
     onSeedChange: vi.fn(),
     onNegativePromptChange: vi.fn(),
@@ -102,7 +104,7 @@ describe('unified generation workbench', () => {
   it('uses one count input without duplicate preset buttons and keeps range validation', () => {
     const html = render({
       controls: {
-        aspectRatios: ['1:1'], qualities: [], maxCount: 4, canSetSeed: true, canSetNegativePrompt: false, maxImages: 0,
+        aspectRatios: ['1:1'], qualities: [], maxCount: 4, canSetSeed: true, canSetNegativePrompt: false, maxImages: 0, resolution: null,
       },
       countInput: '5',
     });
@@ -126,6 +128,7 @@ describe('unified generation workbench', () => {
       canSetSeed: false,
       canSetNegativePrompt: false,
       maxImages: 0,
+      resolution: null,
     };
     const calm = render({ controls, quality: 'high' });
     expect(calm).toContain('aria-label="质量"');
@@ -138,6 +141,57 @@ describe('unified generation workbench', () => {
     expect(costly).toContain('id="generation-quality-hint"');
     expect(costly).toContain('role="status"');
     expect(costly).toContain('价格更贵');
+  });
+
+  it('offers shared size tiers with a default and warns about 8K', () => {
+    const controls = {
+      aspectRatios: ['1:1', '1:8', '8:1'],
+      qualities: [],
+      maxCount: 1,
+      canSetSeed: false,
+      canSetNegativePrompt: false,
+      maxImages: 0,
+      resolution: {
+        optionKey: 'imageSize' as const,
+        choices: ['1K', '2K', '4K', '8K'].map((value) => ({ value, label: value })),
+      },
+    };
+    const calm = render({ controls, resolution: '' });
+    expect(calm).toContain('aria-label="分辨率"');
+    for (const label of ['默认', '1K', '2K', '4K', '8K']) {
+      expect(calm).toContain('>' + label + '</button>');
+    }
+    expect(calm).not.toContain('generation-resolution-hint');
+
+    const large = render({ controls, resolution: '8K' });
+    expect(large).toContain('id="generation-resolution-hint"');
+    expect(large).toContain('数十 MB');
+
+    expect(render()).not.toContain('分辨率');
+  });
+
+  it('hides the seed input when a selected model cannot take one', () => {
+    const controls = {
+      aspectRatios: ['1:1'], qualities: [], maxCount: 1, canSetSeed: false,
+      canSetNegativePrompt: false, maxImages: 0, resolution: null,
+    };
+    expect(render({ controls })).not.toContain('Seed');
+    expect(render({ controls: { ...controls, canSetSeed: true } })).toContain('Seed');
+  });
+
+  it('tells same-name models apart by their provider', () => {
+    const models = (['google', 'openrouter', 'zenmux', 'fal'] as const).map((provider, index) => ({
+      target: { provider, model: 'nano-banana-3-' + index },
+      providerName: ['Google AI Studio', 'OpenRouter', 'ZenMux', 'fal.ai'][index]!,
+      displayName: 'Nano Banana 3',
+      protocol: 'sync' as const,
+      regionControl: false,
+    }));
+    const html = render({ models, hasConfiguredProviders: true });
+    expect(html.match(/<strong>Nano Banana 3<\/strong>/g)).toHaveLength(4);
+    for (const name of ['Google AI Studio', 'OpenRouter', 'ZenMux', 'fal.ai']) {
+      expect(html).toContain('<small>' + name + '</small>');
+    }
   });
 
   it('exposes an accessible resizer and no decorative dot in the idle title', () => {

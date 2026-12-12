@@ -29,7 +29,7 @@ it('EXP-1 exports shared inputs once, reuses packaged outputs and preserves inpu
       const status = id === 'd-pending' ? 'pending' : 'completed';
       createGenerationAndJob(
         { id, sessionId: id === 'e-moving' ? 'moving-session' : 'default-session', prompt: id, createdAt, updatedAt: createdAt, status },
-        { id: 'job-' + id, generationId: id, provider: 'doubao', model: 'seedream',
+        { id: 'job-' + id, generationId: id, provider: 'doubao', model: 'doubao-seedream-4-0-250828',
           sentPrompt: id.startsWith('a-') ? 'role note\n\na-edit' : undefined, createdAt, updatedAt: createdAt, status }, db,
       );
     }
@@ -79,6 +79,7 @@ it('EXP-1 exports shared inputs once, reuses packaged outputs and preserves inpu
     expect(first!.jobs[0]?.sentPrompt).toBe('role note\n\na-edit');
     expect(second!.jobs[0]?.sentPrompt).toBeNull();
     expect(source!.inputs).toEqual([]);
+    expect(source!.jobs[0]?.model).toBe('doubao-seedream-4-0-250828');
     const packagedOutput = source!.images[0]!.file;
     expect(first!.inputs).toEqual(second!.inputs);
     expect(first!.inputs).toMatchObject([

@@ -1,3 +1,4 @@
+import { MAX_8K_INLINE_JSON_BYTES } from '../../media-output/size-limits';
 import type {
   ImageProvider,
   NormalizedRequest,
@@ -66,16 +67,20 @@ export class GoogleProvider implements ImageProvider {
     }
 
     try {
+      const imageSize = resolveImageSize(req, spec.profile);
       const data = await postJsonWithInlineImageResponse(
         `${API_BASE}/${model}:generateContent`,
         buildGeminiImageRequestBody({
           prompt: req.prompt,
           inputImages: req.inputImages,
           aspectRatio: req.aspectRatio ?? spec.profile.defaultAspectRatio,
-          imageSize: resolveImageSize(req, spec.profile),
+          imageSize,
         }),
         this.authHeaders(),
-        { timeoutMs: resolveSyncImageGenerationTimeoutMs() },
+        {
+          timeoutMs: resolveSyncImageGenerationTimeoutMs(),
+          ...(imageSize === '8K' ? { maxResponseBytes: MAX_8K_INLINE_JSON_BYTES } : {}),
+        },
       );
       const images = parseGeminiImages(data);
       if (images.length > 0) return { kind: 'sync', images };

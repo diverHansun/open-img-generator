@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { en, zhCN } from '@/lib/i18n';
 import { ApiClientError } from '@/lib/web-client';
 
 import {
@@ -19,6 +20,23 @@ import {
 } from './generate-error';
 
 describe('Generate error presentation', () => {
+  it('names a retired model in both locales and points back to the model list', () => {
+    const presentation = mapGenerateError(
+      new ApiClientError('This image model was retired.', 400, 'MODEL_RETIRED', false, 'req-9'),
+      'submit',
+    );
+    expect(presentation).toMatchObject({
+      messageKey: 'generate.error.modelRetired',
+      action: 'none',
+      requestId: 'req-9',
+    });
+    expect(getGenerateErrorActionLabelKey(presentation.action)).toBeNull();
+    expect(zhCN['generate.error.modelRetired']).toContain('已下线');
+    expect(zhCN['generate.error.modelRetired']).toContain('可用模型');
+    expect(en['generate.error.modelRetired']).toContain('retired');
+    expect(en['generate.error.modelRetired']).toContain('available model');
+  });
+
   it.each([
     ['VALIDATION_ERROR', 'generate.error.validation', 'none'],
     [

@@ -1,3 +1,4 @@
+import { MAX_8K_INLINE_JSON_BYTES } from '../media-output/size-limits';
 import type {
   ProviderError,
   ProviderErrorCode,
@@ -18,7 +19,7 @@ export type ProviderHttpRequestOptions = {
   deadlineAt?: number | Date;
   /** Per-operation timeout. Defaults are selected by the HTTP verb helper. */
   timeoutMs?: number;
-  /** A bounded JSON envelope size; adapters may lower but never remove it. */
+  /** A bounded JSON envelope size; adapters may select a bounded inline image budget. */
   maxResponseBytes?: number;
 };
 
@@ -436,11 +437,15 @@ async function requestJson(request: JsonRequest): Promise<unknown> {
         response.headers,
       );
     }
+    const configuredLimit = request.options.maxResponseBytes;
+    const inlineMaxBytes = configuredLimit !== undefined && Number.isSafeInteger(configuredLimit) && configuredLimit > 0
+      ? Math.min(configuredLimit, MAX_8K_INLINE_JSON_BYTES)
+      : MAX_PROVIDER_INLINE_JSON_RESPONSE_BYTES;
     return readSuccessJson(
       response,
       request.allowEmptySuccessBody ?? false,
       request.inlineImageResponse
-        ? MAX_PROVIDER_INLINE_JSON_RESPONSE_BYTES
+        ? inlineMaxBytes
         : normalizeResponseLimitBytes(request.options.maxResponseBytes),
     );
   } finally {
@@ -466,7 +471,7 @@ export async function postJson(
 
 /**
  * A narrowly scoped POST helper for the current one-image sync adapters whose
- * success payload may contain `b64_json`. It uses a fixed 36 MiB ceiling; the
+ * success payload may contain Base64. It defaults to 36 MiB; the
  * lifecycle immediately stages and validates the decoded image before any
  * durable snapshot is written.
  */

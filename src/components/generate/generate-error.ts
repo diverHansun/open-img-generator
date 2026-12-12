@@ -151,6 +151,13 @@ export function mapGenerateError(
         action: 'none',
       };
       break;
+    case 'MODEL_RETIRED':
+      // The model list on the same page is the fix; no extra action button.
+      presentation = {
+        messageKey: 'generate.error.modelRetired',
+        action: 'none',
+      };
+      break;
     case 'INVALID_JSON':
     case 'PAYLOAD_TOO_LARGE':
       presentation = {

@@ -1,9 +1,14 @@
+import { MAX_8K_IMAGE_BYTES } from '../../media-output/size-limits';
 import type { ProviderCapabilities } from '../types';
 import {
+  DATA_URL_INPUT_LIMITS,
   defineProviderModelSpecs,
   modelCapabilities,
   type ProviderModelSpec,
 } from '../model-spec';
+import {
+  EXTENDED_GEMINI_ASPECT_RATIOS, NANO_BANANA_3_MAX_IMAGES, NANO_BANANA_3_SIZES,
+} from './google';
 
 export type FalImageProfile =
   | Readonly<{
@@ -38,6 +43,7 @@ export type FalImageProfile =
       defaultResolution?: string;
       supportedResolutions: readonly string[];
       safetyToleranceValues: readonly string[];
+      editEndpoint?: string;
     }>;
 
 const FAL_IMAGE_SIZES = [
@@ -58,13 +64,6 @@ const FAL_ASPECT_RATIO_SIZES = {
   '9:16': 'portrait_16_9',
 } as const;
 
-const GPT_IMAGE_SIZES = ['auto', '1024x1024', '1536x1024', '1024x1536'] as const;
-const GPT_IMAGE_ASPECT_RATIOS = ['1:1', '3:2', '2:3'] as const;
-const GPT_IMAGE_ASPECT_RATIO_SIZES = {
-  '1:1': '1024x1024',
-  '3:2': '1536x1024',
-  '2:3': '1024x1536',
-} as const;
 const GPT_IMAGE_2_SIZES = [
   'square_hd',
   'square',
@@ -131,6 +130,7 @@ function bananaSpec(
     defaultResolution?: string;
     maxCount?: number;
     safetyToleranceValues?: string[];
+    editEndpoint?: string;
   },
 ): ProviderModelSpec<FalImageProfile> {
   return {
@@ -138,7 +138,8 @@ function bananaSpec(
       providerId: 'fal',
       model,
       displayName,
-      modes: ['text-to-image'],
+      modes: options.editEndpoint ? ['text-to-image', 'image-to-image'] : ['text-to-image'],
+      ...(options.editEndpoint && { imageInput: { maxImages: NANO_BANANA_3_MAX_IMAGES } }),
       maxCount: options.maxCount ?? 4,
       supportedSizes: options.supportedResolutions,
       supportedAspectRatios: options.supportedAspectRatios,
@@ -149,6 +150,7 @@ function bananaSpec(
     },
     profile: {
       kind: 'banana-aspect-ratio',
+      editEndpoint: options.editEndpoint,
       defaultAspectRatio: options.defaultAspectRatio,
       ...(options.supportedResolutions.length > 0
         ? { defaultResolution: options.defaultResolution ?? options.supportedResolutions[0] }
@@ -156,9 +158,11 @@ function bananaSpec(
       supportedResolutions: options.supportedResolutions,
       safetyToleranceValues: options.safetyToleranceValues ?? ['1', '2', '3', '4', '5', '6'],
     },
+    imageInputLimits: options.editEndpoint ? DATA_URL_INPUT_LIMITS : undefined,
     imageOutput: {
       delivery: 'remote',
       allowedRemoteHosts: ['.fal.media', '.fal.ai'],
+      ...(options.supportedResolutions.includes('8K') ? { maxBytes: MAX_8K_IMAGE_BYTES } : {}),
     },
   };
 }
@@ -248,28 +252,6 @@ function gptImageSpec(
 
 const specs = [
   fluxSpec('fal-ai/flux/schnell', 'FLUX Schnell', { maxCount: 4 }),
-  gptImageSpec('fal-ai/gpt-image-1/text-to-image', 'GPT Image 1', {
-    defaultSize: 'auto',
-    supportedSizes: GPT_IMAGE_SIZES,
-    supportedAspectRatios: GPT_IMAGE_ASPECT_RATIOS,
-    aspectRatioSizes: GPT_IMAGE_ASPECT_RATIO_SIZES,
-    maxCount: 1,
-    qualityValues: ['auto', 'low', 'medium', 'high'],
-    defaultQuality: 'auto',
-    backgroundValues: ['auto', 'transparent', 'opaque'],
-    defaultBackground: 'auto',
-  }),
-  gptImageSpec('fal-ai/gpt-image-1.5', 'GPT Image 1.5', {
-    defaultSize: '1024x1024',
-    supportedSizes: GPT_IMAGE_SIZES.filter((size) => size !== 'auto'),
-    supportedAspectRatios: GPT_IMAGE_ASPECT_RATIOS,
-    aspectRatioSizes: GPT_IMAGE_ASPECT_RATIO_SIZES,
-    maxCount: 4,
-    qualityValues: ['low', 'medium', 'high'],
-    defaultQuality: 'high',
-    backgroundValues: ['auto', 'transparent', 'opaque'],
-    defaultBackground: 'auto',
-  }),
   gptImageSpec('openai/gpt-image-2', 'GPT Image 2', {
     defaultSize: 'landscape_4_3',
     supportedSizes: GPT_IMAGE_2_SIZES,
@@ -278,6 +260,13 @@ const specs = [
     maxCount: 1,
     qualityValues: ['auto', 'low', 'medium', 'high'],
     defaultQuality: 'high',
+  }),
+  bananaSpec('google/nano-banana-3', 'Nano Banana 3', {
+    defaultAspectRatio: 'auto',
+    supportedAspectRatios: ['auto', ...EXTENDED_GEMINI_ASPECT_RATIOS],
+    supportedResolutions: [...NANO_BANANA_3_SIZES],
+    maxCount: 1,
+    editEndpoint: 'google/nano-banana-3/edit',
   }),
   bananaSpec('fal-ai/nano-banana', 'Nano Banana', {
     defaultAspectRatio: '1:1',

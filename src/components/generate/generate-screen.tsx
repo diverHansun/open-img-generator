@@ -21,6 +21,7 @@ import {
   clearSubmissionIntent,
   deriveGenerationControls,
   getBrowserWebClientRuntime,
+  resolutionProviderOptions,
   resolveSubmissionIntent,
   type GenerationView,
   type GenerationTarget,
@@ -49,7 +50,11 @@ import {
   generateTaskReducer,
   lastSessionStorageKey,
   restoreGenerateSession,
+  modelIdOfKey,
   normalizeQuality,
+  normalizeResolution,
+  retiredModelKeys,
+  savedModelKeys,
   parseGenerateCountInput,
   restoreGenerateConfiguration,
   type GenerateConfiguration,
@@ -96,6 +101,14 @@ function readGenerateConfiguration(
   }
 }
 
+function readSavedModelKeys(projectId: string): string[] {
+  try {
+    return savedModelKeys(window.localStorage.getItem(generateConfigurationStorageKey(projectId)));
+  } catch {
+    return [];
+  }
+}
+
 function rememberGenerateConfiguration(
   projectId: string,
   configuration: GenerateConfiguration,
@@ -138,6 +151,9 @@ export function GenerateScreen({
   const [imageAspectRatio, setImageAspectRatio] = React.useState('');
   const [roleNote, setRoleNote] = React.useState(true);
   const [quality, setQuality] = React.useState('');
+  const [resolution, setResolution] = React.useState('');
+  // Saved or in-draft model keys that were retired; named once, then forgotten.
+  const [retiredDropped, setRetiredDropped] = React.useState<string[]>([]);
   const [count, setCount] = React.useState(1);
   const [countInput, setCountInput] = React.useState('1');
   const [seed, setSeed] = React.useState('');
@@ -206,6 +222,10 @@ export function GenerateScreen({
           'image-to-image',
         );
         const configuration = readGenerateConfiguration(projectId, models, imageModels);
+        setRetiredDropped(retiredModelKeys([
+          ...readSavedModelKeys(projectId),
+          ...(draftRef.current.imageModelKeys ?? []),
+        ]));
         setActiveSessionId(active);
         setSelectedKeys(new Set(configuration.selectedKeys));
         // Re-filter on every load: models may have been disabled since the draft chose them.
@@ -219,6 +239,7 @@ export function GenerateScreen({
         setImageAspectRatio(configuration.imageAspectRatio);
         setRoleNote(configuration.roleNote);
         setQuality(configuration.quality);
+        setResolution(configuration.resolution);
         setCount(configuration.count);
         setCountInput(String(configuration.count));
         setSeed(configuration.seed);
@@ -332,12 +353,31 @@ export function GenerateScreen({
       });
     }
     setQuality((current) => normalizeQuality(current, controls.qualities));
+    setResolution((current) => normalizeResolution(current, controls.resolution));
     const normalizedCount = clampGenerateCount(count, controls.maxCount);
     if (normalizedCount !== count) {
       setCount(normalizedCount);
       setCountInput(String(normalizedCount));
     }
-  }, [controls.aspectRatios, controls.qualities, controls.maxCount, count, imageMode]);
+  }, [
+    controls.aspectRatios,
+    controls.qualities,
+    controls.resolution,
+    controls.maxCount,
+    count,
+    imageMode,
+  ]);
+
+  React.useEffect(() => {
+    if (retiredDropped.length === 0) return;
+    for (const key of retiredDropped) {
+      showWorkspaceNotice({
+        variant: 'info',
+        title: t('generate.retiredModelDropped', { model: modelIdOfKey(key) }),
+      });
+    }
+    setRetiredDropped([]);
+  }, [retiredDropped, showWorkspaceNotice, t]);
 
   React.useEffect(() => {
     if (!readyData) return;
@@ -348,6 +388,7 @@ export function GenerateScreen({
       imageAspectRatio,
       roleNote,
       quality,
+      resolution,
       count,
       seed,
       negativePrompt,
@@ -361,6 +402,7 @@ export function GenerateScreen({
     projectId,
     quality,
     readyData,
+    resolution,
     roleNote,
     seed,
     selectedKeys,
@@ -519,6 +561,8 @@ export function GenerateScreen({
           sessionId: activeSessionId,
           ...imageFields,
           quality: quality || null,
+          // Only the key every selected target reads; '' sends nothing.
+          providerOptions: resolutionProviderOptions(controls.resolution, resolution),
           count: parsedCount,
           seed: controls.canSetSeed ? parsedSeed : null,
           negativePrompt:
@@ -596,6 +640,7 @@ export function GenerateScreen({
     controls.canSetNegativePrompt,
     controls.canSetSeed,
     controls.maxCount,
+    controls.resolution,
     countInput,
     negativePrompt,
     nextRouter,
@@ -603,6 +648,7 @@ export function GenerateScreen({
     prompt,
     quality,
     readyData,
+    resolution,
     runtime,
     seed,
     submitting,
@@ -760,6 +806,7 @@ export function GenerateScreen({
         prompt={prompt}
         aspectRatio={imageMode ? imageAspectRatio : aspectRatio}
         quality={quality}
+        resolution={resolution}
         count={count}
         countInput={countInput}
         seed={seed}
@@ -799,6 +846,10 @@ export function GenerateScreen({
         }}
         onQualityChange={(value) => {
           setQuality(value);
+          setSubmissionError(null);
+        }}
+        onResolutionChange={(value) => {
+          setResolution(value);
           setSubmissionError(null);
         }}
         onCountChange={(value) => {

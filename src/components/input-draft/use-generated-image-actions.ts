@@ -20,6 +20,11 @@ export function isExpiredImageError(error: unknown): boolean {
   return error.status === 410 || error.code === 'REMOTE_IMAGE_EXPIRED';
 }
 
+/** The browser-only relay refused an image over its byte cap (e.g. a large 8K result). */
+export function isRelayTooLargeError(error: unknown): boolean {
+  return error instanceof ApiClientError && error.code === 'PAYLOAD_TOO_LARGE';
+}
+
 /**
  * "用作参考图" and "编辑" on a generated image's preview. Both first pin a
  * provider-linked image locally, then hand it to the draft or the editor.
@@ -52,7 +57,9 @@ export function useGeneratedImageActions() {
             variant: 'error',
             title: t(isExpiredImageError(error)
               ? (action === 'edit' ? 'generate.input.expiredEdit' : 'generate.input.expired')
-              : 'generate.input.pinError'),
+              : isRelayTooLargeError(error)
+                ? 'generate.input.tooLargeToRelay'
+                : 'generate.input.pinError'),
           });
         }
         return;

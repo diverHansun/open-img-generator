@@ -4,6 +4,8 @@ import {
   IdempotencyKeyReusedError,
   PayloadTooLargeError,
   ValidationError,
+  RetiredModelError,
+  RETIRED_MODEL_MESSAGE,
   FieldValidationError,
   UnsupportedMediaTypeError,
   NotFoundError,
@@ -177,6 +179,15 @@ function classifyApiError(err: unknown): StructuredApiError {
     return {
       code: 'VALIDATION_ERROR', message: err.message, safeMessage: 'Request validation failed',
       retryable: false, status: 400, details,
+    };
+  }
+  if (err instanceof RetiredModelError) {
+    return {
+      code: 'MODEL_RETIRED',
+      message: RETIRED_MODEL_MESSAGE,
+      safeMessage: RETIRED_MODEL_MESSAGE,
+      retryable: false,
+      status: 400,
     };
   }
   if (err instanceof ValidationError) {

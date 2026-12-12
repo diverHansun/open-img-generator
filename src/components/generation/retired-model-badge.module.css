@@ -1,0 +1,15 @@
+.badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 550;
+  line-height: 16px;
+  white-space: nowrap;
+}

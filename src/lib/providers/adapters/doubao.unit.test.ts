@@ -39,13 +39,13 @@ describe('DoubaoProvider', () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout')
       .mockReturnValue(new AbortController().signal);
     mockFetch({
-      model: 'doubao-seedream-4-0-250828',
+      model: 'doubao-seedream-4-0-20260415',
       data: [{ url: 'https://cdn.volcengine.com/result.jpg', size: '2048x1536' }],
     });
 
     const result = await provider.submit(
       makeNormalizedRequest({ aspectRatio: '4:3', seed: 42 }),
-      'doubao-seedream-4-0-250828',
+      'doubao-seedream-4-0-20260415',
     );
 
     expect(result.kind).toBe('sync');
@@ -64,10 +64,9 @@ describe('DoubaoProvider', () => {
       'Bearer ark-test-key',
     );
     expect(JSON.parse(init?.body as string)).toMatchObject({
-      model: 'doubao-seedream-4-0-250828',
+      model: 'doubao-seedream-4-0-20260415',
       prompt: 'A cat wearing a space helmet',
-      size: '2048x1536',
-      seed: 42,
+      size: '2304x1728',
       sequential_image_generation: 'disabled',
       response_format: 'b64_json',
     });
@@ -82,14 +81,14 @@ describe('DoubaoProvider', () => {
         inputImages: [{ bytes: Buffer.from('hello'), contentType: 'image/png', width: 8, height: 4 }],
         providerOptions: { guidance_scale: 6, model: 'ignored' },
       }),
-      'doubao-seedream-4-0-250828',
+      'doubao-seedream-4-0-20260415',
     );
 
     const [, init] = vi.mocked(global.fetch).mock.calls[0] ?? [];
     const body = JSON.parse(init?.body as string);
     expect(body.image).toEqual(['data:image/png;base64,aGVsbG8=']);
     expect(body.guidance_scale).toBe(6);
-    expect(body.model).toBe('doubao-seedream-4-0-250828');
+    expect(body.model).toBe('doubao-seedream-4-0-20260415');
   });
 
   it.each([
@@ -100,7 +99,7 @@ describe('DoubaoProvider', () => {
   ])('maps HTTP %s errors', async (status, payload, code, retryable) => {
     mockFetch(payload, status);
 
-    const result = await provider.submit(makeNormalizedRequest(), 'doubao-seedream-4-0-250828');
+    const result = await provider.submit(makeNormalizedRequest(), 'doubao-seedream-4-0-20260415');
     expect(result.kind).toBe('failed');
     if (result.kind === 'failed') {
       expect(result.error.code).toBe(code);
@@ -116,22 +115,28 @@ describe('DoubaoProvider', () => {
   });
 
   it.each([
-    ['doubao-seedream-4-5-251128', 'Seedream 4.5'],
-    ['doubao-seedream-5-0-lite-260128', 'Seedream 5.0 Lite'],
-    ['doubao-seedream-5-0-260128', 'Seedream 5.0 Pro'],
+    ['doubao-seedream-5-5-261028', 'Seedream 5.5'],
+    ['doubao-seedream-5-0-pro-260628', 'Seedream 5.0 Pro'],
     ['doubao-seedream-5-0-flash-260915', 'Seedream 5.0 Flash'],
   ])('submits the selected %s model', async (model) => {
     mockFetch({ data: [{ b64_json: 'aGVsbG8=', size: '2K' }] });
 
-    const result = await provider.submit(makeNormalizedRequest(), model);
+    const result = await provider.submit(makeNormalizedRequest({
+      seed: 42,
+      aspectRatio: '21:9',
+      providerOptions: { size: '1.5K', stream: true, seed: 7, sequential_image_generation: 'auto' },
+      inputImages: [{ bytes: Buffer.from('hello'), contentType: 'image/png', width: 32, height: 32 }],
+    }), model);
 
     expect(result.kind).toBe('sync');
     const [, init] = vi.mocked(global.fetch).mock.calls[0] ?? [];
-    expect(JSON.parse(String(init?.body))).toMatchObject({
+    expect(JSON.parse(String(init?.body))).toEqual({
       model,
+      prompt: 'A cat wearing a space helmet',
+      size: '2352x1008',
+      image: ['data:image/png;base64,aGVsbG8='],
       response_format: 'b64_json',
-      sequential_image_generation: 'disabled',
-      stream: false,
+      watermark: true,
     });
   });
 

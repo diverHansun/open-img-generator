@@ -1,10 +1,25 @@
 import type {
   GenerationTarget,
   ProviderCapabilities,
+  ProviderId,
   ProviderInfo,
   ProviderMode,
   SubmitGenerationPayload,
 } from './types';
+
+/** The `providerOptions` key a provider's adapter reads for its output size tier. */
+export type ResolutionOptionKey = 'imageSize' | 'resolution' | 'size';
+
+export type ResolutionChoice = {
+  /** Sent verbatim as `providerOptions[optionKey]`, in the casing the adapters accept. */
+  value: string;
+  label: string;
+};
+
+export type ResolutionControl = {
+  optionKey: ResolutionOptionKey;
+  choices: ResolutionChoice[];
+};
 
 export type GenerationControls = {
   aspectRatios: string[];
@@ -15,7 +30,83 @@ export type GenerationControls = {
   canSetNegativePrompt: boolean;
   /** Image-to-image only: the smallest input limit of the selected targets; 0 otherwise. */
   maxImages: number;
+  /**
+   * Size tiers every selected target reads from the same option key; null
+   * hides the control. `providerOptions` is shared by all targets of one
+   * generation, so a key one target does not read is never offered.
+   */
+  resolution: ResolutionControl | null;
 };
+
+/**
+ * Which option key each provider adapter reads for its size tier. Doubao
+ * copies unknown option keys straight into the Ark body, so a foreign key
+ * must never reach it. xAI lowercases the value itself; the others match
+ * the declared tier exactly.
+ */
+const RESOLUTION_OPTIONS: Partial<Record<ProviderId, { key: ResolutionOptionKey; caseInsensitive?: true }>> = {
+  google: { key: 'imageSize' },
+  zenmux: { key: 'imageSize' },
+  fal: { key: 'resolution' },
+  openrouter: { key: 'resolution' },
+  xai: { key: 'resolution', caseInsensitive: true },
+  doubao: { key: 'size' },
+};
+
+// Tiers such as 1K, 1.5k, 0.5K, 512, 512px or 768sq. Pixel pairs (1024x1024),
+// fal size names (square_hd) and video tiers (720p) are not tiers.
+const SIZE_TIER = /^\d+(?:\.\d+)?(?:k|px|sq)?$/i;
+
+type TargetTiers = { key: ResolutionOptionKey; caseInsensitive: boolean; tiers: string[] };
+
+function targetTiers(capability: ProviderCapabilities): TargetTiers | null {
+  const rule = RESOLUTION_OPTIONS[capability.providerId];
+  if (!rule || (capability.mediaKind ?? 'image') !== 'image') return null;
+  const tiers = capability.supportedSizes;
+  if (tiers.length === 0 || !tiers.every((tier) => SIZE_TIER.test(tier))) return null;
+  return { key: rule.key, caseInsensitive: rule.caseInsensitive === true, tiers };
+}
+
+function tierLabel(value: string): string {
+  return value.replace(/k$/, 'K');
+}
+
+export function deriveResolutionControl(
+  capabilities: ProviderCapabilities[],
+): ResolutionControl | null {
+  const perTarget = capabilities.map(targetTiers);
+  if (perTarget.length === 0 || perTarget.some((item) => item === null)) return null;
+  const targets = perTarget as TargetTiers[];
+  const optionKey = targets[0]!.key;
+  if (targets.some((item) => item.key !== optionKey)) return null;
+
+  const choices: ResolutionChoice[] = [];
+  for (const candidate of targets[0]!.tiers) {
+    const normalized = candidate.toUpperCase();
+    const matches = targets.map((item) =>
+      item.tiers.find((tier) => tier.toUpperCase() === normalized));
+    if (matches.some((match) => match === undefined)) continue;
+    // Case-sensitive targets must agree on one spelling; xAI accepts any.
+    const exact = new Set(
+      matches.filter((_, index) => !targets[index]!.caseInsensitive) as string[],
+    );
+    if (exact.size > 1) continue;
+    const value = exact.size === 1 ? [...exact][0]! : candidate;
+    choices.push({ value, label: tierLabel(value) });
+  }
+  return choices.length > 0 ? { optionKey, choices } : null;
+}
+
+/** The `providerOptions` for a chosen tier; '' keeps every model's default. */
+export function resolutionProviderOptions(
+  control: ResolutionControl | null,
+  value: string,
+): Record<string, string> | null {
+  if (!control || !value) return null;
+  return control.choices.some((choice) => choice.value === value)
+    ? { [control.optionKey]: value }
+    : null;
+}
 
 /** A model appears in image-to-image only when it declares an image input limit. */
 export function acceptsImageInput(capability: ProviderCapabilities): boolean {
@@ -66,6 +157,7 @@ export function deriveGenerationControls(
       canSetSeed: false,
       canSetNegativePrompt: false,
       maxImages: 0,
+      resolution: null,
     };
   }
 
@@ -81,6 +173,7 @@ export function deriveGenerationControls(
     maxImages: mode === 'image-to-image'
       ? Math.min(...capabilities.map((item) => item.imageInput?.maxImages ?? 0))
       : 0,
+    resolution: deriveResolutionControl(capabilities),
   };
 }
 
@@ -109,6 +202,17 @@ export function buildSubmitGenerationRequest(
   }
   if (request.quality != null && !controls.qualities.includes(request.quality)) {
     throw new Error(`Quality is not shared by all selected targets: ${request.quality}`);
+  }
+  const resolutionKeys = (['imageSize', 'resolution', 'size'] as const)
+    .filter((key) => request.providerOptions && Object.hasOwn(request.providerOptions, key));
+  for (const key of resolutionKeys) {
+    const value = request.providerOptions![key];
+    if (
+      controls.resolution?.optionKey !== key ||
+      !controls.resolution.choices.some((choice) => choice.value === value)
+    ) {
+      throw new Error(`Resolution is not shared by all selected targets: ${key}`);
+    }
   }
   if (request.inputs && request.inputs.length > controls.maxImages) {
     throw new Error(`Input images exceed selected target limit: ${controls.maxImages}`);

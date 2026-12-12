@@ -33,7 +33,8 @@ const RESERVED_KEYS = new Set([
 
 function resolveSize(req: NormalizedRequest, profile: SiliconFlowImageProfile): string {
   if (req.width && req.height) return `${req.width}x${req.height}`;
-  return profile.aspectRatioSizes[req.aspectRatio ?? ''] ?? profile.defaultSize;
+  return req.aspectRatio && Object.hasOwn(profile.aspectRatioSizes, req.aspectRatio)
+    ? profile.aspectRatioSizes[req.aspectRatio] : profile.defaultSize;
 }
 
 function parseDimensions(size: string): { width: number | null; height: number | null } {
@@ -47,11 +48,12 @@ function buildRequestBody(
   req: NormalizedRequest,
   model: string,
   profile: SiliconFlowImageProfile,
+  size: string,
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
     model,
     prompt: req.prompt,
-    image_size: resolveSize(req, profile),
+    image_size: size,
   };
   if (profile.supportsBatchSize) body.batch_size = req.count ?? 1;
   if (req.negativePrompt) body.negative_prompt = req.negativePrompt;
@@ -101,9 +103,12 @@ export class SiliconFlowProvider implements ImageProvider {
 
     try {
       const size = resolveSize(req, spec.profile);
+      if (spec.profile.allowedSizes && !spec.profile.allowedSizes.includes(size)) {
+        return { kind: 'failed', error: createProviderError(400, 'MOSS-Image requires a supported pixel size', false) };
+      }
       const data = await postJson(
         API_URL,
-        buildRequestBody(req, model, spec.profile),
+        buildRequestBody(req, model, spec.profile, size),
         this.authHeaders(),
         { timeoutMs: resolveSyncImageGenerationTimeoutMs() },
       );

@@ -12,7 +12,7 @@
 | 项目 | 取值 |
 |---|---|
 | Base URL | `https://api.x.ai/v1` |
-| 端点 | `POST /images/generations`（文生图）；`/images/edits` 为图片编辑，本期不接 |
+| 端点 | `POST /images/generations`（文生图）；`POST /images/edits`（1–5 张参考图） |
 | 鉴权 | `Authorization: Bearer $XAI_API_KEY` |
 | 协议 | 同步（另有 `deferred: true` 的异步模式，本期不用） |
 | 兼容性 | OpenAI SDK 兼容，扩展参数需放进 `extra_body` |
@@ -43,7 +43,7 @@
 | `deferred` | bool | 异步模式，只支持 `url` 返回 |
 | `user` | string | 终端用户标识 |
 
-注意：小写 `k`（`1k` / `2k`），与 Gemini 的大写 `1K` 不同。
+注意：小写 `k`（`1k` / `1.5k` / `2k`），与 Gemini 的大写 `1K` 不同。
 
 ### 计费细节
 
@@ -87,5 +87,10 @@
 - 只接 `grok-imagine-image-2.0`；
 - **固定 `response_format: "b64_json"`**，不依赖临时 URL，也不用维护远程域名白名单；
 - 质量开放 `low` / `medium`（不传时由服务端按 `auto` 处理）；
-- `count` 上限 4；比例开放常用的 `1:1`、`16:9`、`9:16`、`4:3`、`3:4`、`3:2`、`2:3`、`2:1`、`1:2`、`21:9`；
-- 分辨率暂用默认 `1k`，适配器支持通过 `providerOptions.resolution` 传 `2k`。
+- `count` 上限 4；比例开放常用的 `1:1`、`16:9`、`9:16`、`4:3`、`3:4`、`3:2`、`2:3`、`2:1`、`1:2`、`21:9`、`5:2`；
+- 默认 `1k`，`providerOptions.resolution` 支持 `1k`、`1.5k`、`2k`，大写 `K` 会归一化。
+
+
+### JSON 编辑请求
+
+一张参考图使用 `image: { "type": "image_url", "url": "<data URI>" }`，两至五张使用有序 `images: [{ "type": "image_url", "url": "<data URI>" }, ...]`。省略 `aspect_ratio` 时上游按首图选择比例。共享的输入预处理会保留 PNG、JPEG、WebP，按 Base64 data URI 计每图 10 MiB、合计 40 MiB。官方编辑指南支持 data URI；该指南未给出编辑端点专用的尺寸字节上限。响应仍固定为 `b64_json` 并读取 `data[].mime_type`。此模型开放普通图生图。[xAI 单图编辑](https://docs.grok.com/developers/model-capabilities/images/editing) · [xAI 多图编辑](https://docs.grok.com/developers/model-capabilities/images/multi-image-editing)

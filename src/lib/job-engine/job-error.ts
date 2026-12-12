@@ -1,6 +1,6 @@
 import type { JobView } from './types';
 import { toSafeProviderDiagnostic } from '../providers/error-diagnostics';
-import { toSafeStorageDiagnostic } from '../errors';
+import { RETIRED_MODEL_MESSAGE, toSafeStorageDiagnostic } from '../errors';
 
 type SafeJobError = NonNullable<JobView['error']>;
 
@@ -52,6 +52,7 @@ const SAFE_JOB_ERRORS = {
     message: 'The provider job reference is invalid',
     retryable: false,
   },
+  MODEL_RETIRED: { message: RETIRED_MODEL_MESSAGE, retryable: false },
   PROVIDER_NOT_FOUND: {
     message: 'The configured provider is unavailable',
     retryable: false,

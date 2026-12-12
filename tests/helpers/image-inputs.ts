@@ -4,7 +4,7 @@ import { POST as postUpload } from '../../src/app/api/uploads/route';
 import { POST as postGeneration } from '../../src/app/api/generations/route';
 import type { GenerationInput, SubmitGenerationParams } from '../../src/lib/job-engine/types';
 
-export const seedream = { provider: 'doubao', model: 'doubao-seedream-4-0-250828' } as const;
+export const seedream = { provider: 'doubao', model: 'doubao-seedream-4-0-20260415' } as const;
 
 export function payload(inputs: GenerationInput[], overrides: Partial<SubmitGenerationParams> = {}): SubmitGenerationParams {
   return {

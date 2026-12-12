@@ -249,6 +249,31 @@ describe('web API client', () => {
     });
   });
 
+  it('refuses a browser relay above the middleware-safe cap without uploading truncated bytes', async () => {
+    const storageFailure = () => new Response(JSON.stringify({
+      error: {
+        code: 'STORAGE_ERROR',
+        message: 'Unable to save the image locally',
+        retryable: true,
+        details: { category: 'remote_dns_failed' },
+      },
+    }), { status: 503 });
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(storageFailure())
+      .mockResolvedValueOnce(new Response(new Uint8Array(4), {
+        status: 200,
+        headers: { 'content-length': String(25 * 1024 * 1024 + 1) },
+      }));
+    const client = createApiClient(fetcher as typeof fetch);
+
+    await expect(client.pinImage('image-8k')).rejects.toMatchObject({
+      code: 'PAYLOAD_TOO_LARGE',
+      retryable: false,
+    });
+    // The server pin and the browser read ran; nothing was posted back.
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it('prefers a valid body request ID and parses delta-seconds Retry-After', async () => {
     const fetcher = vi.fn().mockResolvedValue(
       new Response(

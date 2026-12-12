@@ -156,7 +156,7 @@ HTTP dispatch（provider.submit）在创建事务**提交之后**。
   "prompt": "string",
   "clientRequestId": "48541055-9bac-471f-839e-f5ad2c04c793",
   "mode": "image-to-image",
-  "targets": [{ "provider": "doubao", "model": "doubao-seedream-4-0-250828" }],
+  "targets": [{ "provider": "doubao", "model": "doubao-seedream-4-0-20260415" }],
   "sessionId": "required-uuid",
   "width": null,
   "height": null,

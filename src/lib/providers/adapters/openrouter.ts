@@ -1,3 +1,4 @@
+import { MAX_8K_INLINE_JSON_BYTES } from '../../media-output/size-limits';
 import { toDataUrl } from '../protocols/input-images';
 import type {
   ImageProvider,
@@ -25,11 +26,12 @@ function buildRequestBody(
   req: NormalizedRequest,
   model: string,
   profile: OpenRouterImageProfile,
+  allowsMarkup: boolean,
 ): Record<string, unknown> {
   const body: Record<string, unknown> = { model, prompt: req.prompt };
   if (req.inputImages?.length) {
     body.input_references = req.inputImages.map(image => ({ type: 'image_url', image_url: { url: toDataUrl(image) } }));
-    if (req.regionControlData?.kind === 'markup') {
+    if (allowsMarkup && req.regionControlData?.kind === 'markup') {
       body.markup = { type: 'image_url', image_url: { url: toDataUrl(req.regionControlData.layer) } };
     }
   }
@@ -84,11 +86,15 @@ export class OpenRouterProvider implements ImageProvider {
     if (!spec) return unsupportedModelSubmitResult(this.id);
 
     try {
+      const body = buildRequestBody(req, model, spec.profile, spec.capabilities.imageInput?.regionControl === 'markup');
       const data = await postJsonWithInlineImageResponse(
         API_URL,
-        buildRequestBody(req, model, spec.profile),
+        body,
         this.authHeaders(),
-        { timeoutMs: resolveSyncImageGenerationTimeoutMs() },
+        {
+          timeoutMs: resolveSyncImageGenerationTimeoutMs(),
+          ...(body.resolution === '8K' ? { maxResponseBytes: MAX_8K_INLINE_JSON_BYTES } : {}),
+        },
       );
       const images = parseOpenAiImagesResponse(data);
       if (images.length === 0) {

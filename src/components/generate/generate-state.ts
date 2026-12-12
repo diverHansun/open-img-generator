@@ -1,4 +1,5 @@
 import type { GenerateMode } from '@/lib/routes';
+import { isRetiredModel } from '@/lib/providers/retired-models';
 import {
   acceptsImageInput,
   type GenerationStatus,
@@ -6,6 +7,7 @@ import {
   type GenerationView,
   type ModelPreference,
   type ProviderInfo,
+  type ResolutionControl,
 } from '@/lib/web-client';
 
 export type AvailableModelTarget = {
@@ -58,6 +60,11 @@ function targetKey(model: AvailableModelTarget): string {
  * The image-to-image selection after (re)loading the model list: keeps what is
  * still enabled, else falls back to the default. Stays null while there is
  * nothing to select, so a later Sunburst setup still gets picked by default.
+ *
+ * null means no choice was ever made (first visit); an empty list is a made
+ * choice of nothing. A choice emptied by retirement stays empty, now and after
+ * every reload: the default is another, possibly paid, provider and must never
+ * stand in silently for a model the user picked.
  */
 export function resolveImageModelKeys(
   current: readonly string[] | null,
@@ -65,8 +72,10 @@ export function resolveImageModelKeys(
   imageModels: AvailableModelTarget[],
 ): string[] | null {
   const available = new Set(imageModels.map(targetKey));
-  const kept = (current ?? saved ?? []).filter((key) => available.has(key));
+  const chosen = current ?? saved;
+  const kept = (chosen ?? []).filter((key) => available.has(key));
   if (kept.length > 0) return kept;
+  if (chosen && (chosen.length === 0 || retiredModelKeys(chosen).length > 0)) return [];
   const fallback = defaultImageModelKeys(imageModels);
   if (fallback.length > 0) return fallback;
   // Drop stale keys from the live draft, but never invent a saved empty choice.
@@ -114,6 +123,8 @@ export type GenerateConfiguration = {
   roleNote: boolean;
   /** '' leaves the tier to the provider default. */
   quality: string;
+  /** Output size tier, e.g. 2K or 8K; '' keeps each model's default. */
+  resolution: string;
   count: number;
   seed: string;
   negativePrompt: string;
@@ -136,6 +147,48 @@ export function normalizeQuality(current: string, qualities: readonly string[]):
   const options = qualityOptions(qualities);
   if (options.includes(current)) return current;
   return options[0] ?? '';
+}
+
+/** Keeps a remembered size tier only while every selected target still offers it. */
+export function normalizeResolution(current: string, control: ResolutionControl | null): string {
+  if (!current || !control) return '';
+  return control.choices.some((choice) => choice.value === current) ? current : '';
+}
+
+/**
+ * Saved model keys that point at a retired model. They are dropped from the
+ * selection on restore; the page names them once so the user picks again.
+ */
+export function retiredModelKeys(keys: readonly (string | null | undefined)[]): string[] {
+  const retired = new Set<string>();
+  for (const key of keys) {
+    if (!key) continue;
+    const separator = key.indexOf(':');
+    if (separator <= 0) continue;
+    if (isRetiredModel(key.slice(0, separator), key.slice(separator + 1))) retired.add(key);
+  }
+  return [...retired];
+}
+
+/** The model ID of a `provider:model` key, for naming a retired selection. */
+export function modelIdOfKey(key: string): string {
+  const separator = key.indexOf(':');
+  return separator > 0 ? key.slice(separator + 1) : key;
+}
+
+/** Reads the raw saved model keys, before restore filters out unavailable ones. */
+export function savedModelKeys(serialized: string | null): string[] {
+  if (!serialized) return [];
+  try {
+    const candidate: unknown = JSON.parse(serialized);
+    if (!candidate || typeof candidate !== 'object') return [];
+    const { selectedKeys, imageSelectedKeys } = candidate as Partial<GenerateConfiguration>;
+    return [selectedKeys, imageSelectedKeys]
+      .flatMap((keys) => (Array.isArray(keys) ? keys : []))
+      .filter((key): key is string => typeof key === 'string');
+  } catch {
+    return [];
+  }
 }
 
 /** Returns a submitted count only when the editable input is in the active range. */
@@ -168,6 +221,7 @@ function defaultGenerateConfiguration(
     imageAspectRatio: '',
     roleNote: true,
     quality: '',
+    resolution: '',
     count: 1,
     seed: '',
     negativePrompt: '',
@@ -196,6 +250,7 @@ export function restoreGenerateConfiguration(
       !configuration.selectedKeys.every((key) => typeof key === 'string') ||
       typeof configuration.aspectRatio !== 'string' ||
       (configuration.quality !== undefined && typeof configuration.quality !== 'string') ||
+      (configuration.resolution !== undefined && typeof configuration.resolution !== 'string') ||
       typeof configuration.count !== 'number' ||
       !Number.isInteger(configuration.count) ||
       configuration.count < 1 ||
@@ -210,9 +265,18 @@ export function restoreGenerateConfiguration(
     );
     // Fields added with image-to-image restore to defaults for older saves.
     const availableImageKeys = new Set(imageModels.map(targetKey));
-    const imageSelectedKeys = Array.isArray(configuration.imageSelectedKeys) &&
+    const savedImageKeys = Array.isArray(configuration.imageSelectedKeys) &&
       configuration.imageSelectedKeys.every((key) => typeof key === 'string')
-      ? [...new Set(configuration.imageSelectedKeys.filter((key) => availableImageKeys.has(key)))]
+      ? configuration.imageSelectedKeys
+      : null;
+    const keptImageKeys = savedImageKeys &&
+      [...new Set(savedImageKeys.filter((key) => availableImageKeys.has(key)))];
+    // An empty choice, or one emptied by retirement, stays empty. Only keys that
+    // are merely disabled or unconfigured fall back to the first-visit default.
+    const imageSelectedKeys = keptImageKeys &&
+      (keptImageKeys.length > 0 || savedImageKeys!.length === 0 ||
+        retiredModelKeys(savedImageKeys!).length > 0)
+      ? keptImageKeys
       : null;
     return {
       selectedKeys: [
@@ -226,6 +290,7 @@ export function restoreGenerateConfiguration(
       roleNote: configuration.roleNote !== false,
       // Configurations saved before quality existed restore as provider default.
       quality: configuration.quality ?? '',
+      resolution: configuration.resolution ?? '',
       count: configuration.count,
       seed: configuration.seed,
       negativePrompt: configuration.negativePrompt,
