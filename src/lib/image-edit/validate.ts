@@ -1,6 +1,6 @@
 import { FieldValidationError } from '../errors';
 import {
-  ANNOTATION_FORMAT_VERSION, ANNOTATION_LIMITS as limits, normalizeAnnotationComment,
+  ANNOTATION_FORMAT_VERSION, ANNOTATION_LIMITS as limits, isMarkupColor, normalizeAnnotationComment,
   type Annotation, type AnnotationSet,
 } from './contract';
 
@@ -72,7 +72,7 @@ function extent(raw: unknown, start: number, field: string, number: number) {
 type RawItem =
   | { kind: 'point'; x: unknown; y: unknown; comment: string }
   | { kind: 'box'; x: unknown; y: unknown; width: unknown; height: unknown; comment: string }
-  | { kind: 'brush'; strokeWidth: unknown; strokes: { points: unknown[] }[]; comment?: string };
+  | { kind: 'brush'; strokeWidth: unknown; strokes: { points: unknown[] }[]; color?: unknown; comment?: string };
 
 // Inspect only bounded metadata. No allocation or traversal of coordinate arrays
 // until the totals across *all* items are known to fit.
@@ -92,7 +92,9 @@ function checkBudgets(items: unknown[]): asserts items is RawItem[] {
         ['kind', 'comment', 'x', 'y', 'width', 'height'], 'items', number);
       continue;
     }
-    onlyKeys(item, ['kind', 'comment', 'strokeWidth', 'strokes'], 'items', number);
+    onlyKeys(item, ['kind', 'comment', 'strokeWidth', 'strokes', 'color'], 'items', number);
+    // An omitted colour is the original markup red; anything else must be a known name.
+    if (item.color !== undefined && !isMarkupColor(item.color)) invalid('color', 'unknown_color', number);
     if (!Array.isArray(item.strokes) || !item.strokes.length || item.strokes.length > limits.strokesPerBrush) {
       invalid('strokes', 'invalid_length', number);
     }
@@ -117,7 +119,11 @@ function normalizeItem(item: RawItem, number: number): Annotation {
     const strokes = item.strokes.map(({ points }, j) => ({
       points: Array.from(points, (v, k) => rounded(rawFraction(v, `strokes[${j}].points[${k}]`, number))),
     }));
-    return { kind: 'brush', strokeWidth, strokes, ...(comment ? { comment } : {}) };
+    return {
+      kind: 'brush', strokeWidth, strokes,
+      ...(isMarkupColor(item.color) ? { color: item.color } : {}),
+      ...(comment ? { comment } : {}),
+    };
   }
   const rawX = rawFraction(item.x, 'x', number);
   const rawY = rawFraction(item.y, 'y', number);

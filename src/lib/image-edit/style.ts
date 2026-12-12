@@ -1,7 +1,10 @@
+import { isMarkupColor, MARKUP_COLORS, type MarkupColor } from './contract';
+
 // Shared by the preview canvas and the rasterizer. Dimensions scale with the short edge.
 export const MARKUP_STYLE = {
   color: '#E53935',
   outline: '#FFFFFF',
+  darkOutline: '#52525B', // keeps white brush strokes visible on light images
   pointDiameterRatio: 0.03,
   pointMinDiameter: 16,
   pointCoreRatio: 0.55,
@@ -9,7 +12,8 @@ export const MARKUP_STYLE = {
   boxWidthRatio: 0.004,
   boxMinWidth: 3,
   outlineWidthRatio: 0.35,
-  brushOpacity: 0.45,
+  brushOpacity: 0.45, // brushes saved before colours existed
+  colorBrushOpacity: 0.8,
   badgeRadiusRatio: 0.017,
   badgeMinRadius: 10,
   badgeGap: 2,
@@ -33,6 +37,21 @@ export const DIGIT_PATHS = [
   'M.12 0H.44L.56 .13V.35L.42 .5H.14L0 .35V.13ZM.14 .5L0 .64V.86L.12 1H.44L.56 .86V.64L.42 .5',
   'M.07 1H.3L.56 .66V.14L.43 0H.13L0 .14V.38L.13 .51H.43L.56 .4',
 ] as const;
+
+export type BrushPaint = { stroke: string; outline: string; opacity: number };
+
+/**
+ * How a brush is painted: its chosen colour, or the original markup red when it
+ * has none. Only known names reach the SVG, even from unvalidated browser data.
+ */
+export function brushPaint(color: MarkupColor | undefined): BrushPaint {
+  if (!isMarkupColor(color)) return { stroke: MARKUP_STYLE.color, outline: MARKUP_STYLE.outline, opacity: MARKUP_STYLE.brushOpacity };
+  return {
+    stroke: MARKUP_COLORS[color],
+    outline: color === 'white' ? MARKUP_STYLE.darkOutline : MARKUP_STYLE.outline,
+    opacity: MARKUP_STYLE.colorBrushOpacity,
+  };
+}
 
 // SVG coordinates run from 0 to size. Endpoints land at the first/last pixel center.
 export function coordinatePixel(fraction: number, size: number): number {

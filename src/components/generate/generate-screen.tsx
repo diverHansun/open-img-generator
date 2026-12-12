@@ -560,7 +560,7 @@ export function GenerateScreen({
       });
     } catch (cause) {
       if (mounted.current && sequence === submissionSequence.current) {
-        const presentation = mapGenerateError(cause, 'submit');
+        const presentation = mapGenerateError(cause, 'submit', annotations?.items);
         if (presentation.inputNumber !== undefined) input.markUnavailable(presentation.inputNumber);
         setSubmissionError(presentation);
       }

@@ -156,6 +156,37 @@ it('DIS-1..3/PRV-1..2 compiles independently for each upright, resized main imag
   }
 });
 
+it('sends coloured doodles as their own colours in the layer and names them in the prompt', async () => {
+  const doodles: AnnotationSet = { version: 1, items: [
+    { kind: 'brush', strokeWidth: 0.05, color: 'blue', strokes: [{ points: [0.1, 0.5, 0.9, 0.5] }, { points: [0.1, 0.2, 0.9, 0.2] }] },
+    { kind: 'point', x: 0.5, y: 0.85, comment: secret },
+  ] };
+  const response = await post(payload([await upload(1, 'main')], { annotations: doodles, targets: [direct] }));
+  expect(response.status).toBe(202);
+  const { id } = await response.json();
+  const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: 'red' } }).png().toBuffer();
+  let sent: { layer: string; prompt: string } | null = null;
+  server.use(http.post('https://api.openai.com/v1/images/edits', async ({ request }) => {
+    const body = await request.json() as { markup: { image_url: string }; prompt: string };
+    sent = { layer: body.markup.image_url, prompt: body.prompt };
+    return HttpResponse.json({ data: [{ b64_json: png.toString('base64'), content_type: 'image/png' }] });
+  }));
+  await runWorkerOnce({ db });
+  const view = await (await getView(id)).json();
+  expect(view.status).toBe('completed');
+  // The stored set keeps the colour, so the history overlay draws the same blue.
+  expect(view.annotations.items[0]).toMatchObject({ kind: 'brush', color: 'blue' });
+  expect(sent!.prompt).toContain('标记 1（点）：' + secret);
+  expect(sent!.prompt).toContain('另有蓝色画笔涂鸦（没有编号）');
+  const layer = sharp(Buffer.from(sent!.layer.split(',')[1], 'base64'));
+  const { width, height } = await layer.metadata();
+  const pixels = await layer.raw().toBuffer();
+  const at = (x: number, y: number) => [...pixels.subarray((y * width! + x) * 4, (y * width! + x) * 4 + 4)];
+  const sample = at(Math.floor(width! / 2), Math.floor(0.5 * (height! - 1)));
+  [37, 99, 235].forEach((v, i) => expect(Math.abs(sample[i] - v)).toBeLessThanOrEqual(2));
+  expect(sample[3]).toBe(204);
+});
+
 it.each(['references only', 'missing row', 'unknown format', 'bad JSON', 'bad point', 'renderer', 'unsupported'] as const)(
   'DIS-4b..6 fails before submit for %s', async fault => {
     const job = await admit();

@@ -77,6 +77,26 @@ it('REN-3 draws each of 1–20 with visible white digit paths and keeps the badg
   for (const [x, y] of [[0, 0], [767, 0], [0, 511], [767, 511]]) expect(image.at(x, y)).toEqual(red);
 });
 
+it('REN-7 paints brush colours, outlines white strokes in grey and gives plain doodles no badge', async () => {
+  const doodle = (color: 'blue' | 'white', y: number): Annotation =>
+    ({ kind: 'brush', strokeWidth: 0.04, color, strokes: [{ points: [0.1, y, 0.9, y] }] });
+  const items = set(doodle('blue', 0.2), doodle('white', 0.5), { kind: 'point', x: 0.5, y: 0.8, comment: '点' });
+  const svg = buildMarkupSvg(items, { width: 400, height: 400 });
+  // The point is the only numbered mark, so it is 1 although it is the third item.
+  const badges = [...svg.matchAll(/<g transform="translate[^"]*scale[^>]*>(.*?)<\/g>/g)];
+  expect(badges.map(match => match[1])).toEqual([`<path transform="translate(0 0)" d="${DIGIT_PATHS[1]}"/>`]);
+  expect(svg).toContain('stroke="#2563EB"');
+  expect(svg).toMatch(/stroke="#52525B"[^>]*\/><path [^>]*stroke="#FFFFFF"/);
+  const image = await raster(items, 400, 400);
+  for (const [[x, y], color] of [[[200, 80], [37, 99, 235]], [[200, 200], [255, 255, 255]]] as const) {
+    const sample = image.at(x, y);
+    color.forEach((v, i) => expect(Math.abs(sample[i] - v)).toBeLessThanOrEqual(2));
+    expect(sample[3]).toBe(204);
+  }
+  // No badge disc next to where either doodle starts.
+  expect(image.at(70, 40)).toEqual(clear);
+});
+
 it('REN-4 renders identical decoded pixels on each run', async () => {
   const items = makeAnnotationSet();
   const first = await raster(items, 320, 256);
@@ -95,6 +115,8 @@ it.each([[768, 256], [256, 256]])('REN-5 keeps the 16px minimum point diameter o
 
 it('REN-6 is byte-for-byte insensitive to user comments including SVG markup', () => {
   const annotations = makeAnnotationSet();
+  // Whether a brush has a comment decides its badge; what the comment says never matters.
+  annotations.items[2].comment = '圈出';
   const size = { width: 400, height: 300 };
   const original = buildMarkupSvg(annotations, size);
   for (const item of annotations.items) item.comment = '</svg><script>用户🥤</script><text>abc</text>';

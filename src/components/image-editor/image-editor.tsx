@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { ChevronDown, Download, X } from 'lucide-react';
+import { Download, Shrink, X } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 
 import { mapGenerateError } from '@/components/generate/generate-error';
@@ -22,7 +22,12 @@ import {
 import { useInputDraft } from '@/components/input-draft/input-draft-provider';
 import { useWorkspaceNotices } from '@/components/shell/workspace-notices';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
-import { ANNOTATION_FORMAT_VERSION, type Annotation } from '@/lib/image-edit/contract';
+import {
+  ANNOTATION_FORMAT_VERSION,
+  DEFAULT_MARKUP_COLOR,
+  type Annotation,
+  type MarkupColor,
+} from '@/lib/image-edit/contract';
 import type { TranslationKey } from '@/lib/i18n';
 import { generateRoute } from '@/lib/routes';
 import {
@@ -43,9 +48,9 @@ import {
   type AnnotationHistoryAction,
   type AnnotationProblem,
 } from './annotation-history';
-import { FIT_VIEW, centeredAt, type CanvasInsets, type CanvasView } from './canvas-view';
+import { FIT_VIEW, type CanvasInsets, type CanvasView } from './canvas-view';
 import { EditorCanvas, type CanvasFocus, type EditorTool } from './editor-canvas';
-import { EditorPanel, MenuOption, PanelMenu, type PanelReference } from './editor-panel';
+import { EditorPanel, type PanelReference } from './editor-panel';
 import {
   BEFORE_KEY,
   annotationsLostOnClose,
@@ -195,8 +200,9 @@ export function ImageEditor({
   });
 
   const [tool, setTool] = React.useState<EditorTool>('comment');
+  const [brushColor, setBrushColor] = React.useState<MarkupColor>(DEFAULT_MARKUP_COLOR);
+  // Opens fitted to the window; pinch or wheel zooms, and "fit" returns.
   const [view, setView] = React.useState<CanvasView>(FIT_VIEW);
-  const [scale, setScale] = React.useState(1);
   const [panelHeight, setPanelHeight] = React.useState(160);
   const panelRef = React.useRef<HTMLDivElement>(null);
   const [focus, setFocus] = React.useState<CanvasFocus | null>(null);
@@ -410,9 +416,9 @@ export function ImageEditor({
       }
     } catch (cause) {
       if (!mounted.current) return;
-      const presentation = mapGenerateError(cause, 'submit');
+      const presentation = mapGenerateError(cause, 'submit', annotations);
       const message = t(presentation.messageKey, presentation.messageValues);
-      // A rejected annotation explains itself in its own bubble, not again in the panel.
+      // A rejected numbered mark explains itself in its own bubble; a plain doodle has none.
       if (presentation.annotationNumber !== undefined) {
         setFocus({ index: presentation.annotationNumber - 1, error: message, nonce: Date.now() });
       } else {
@@ -526,6 +532,7 @@ export function ImageEditor({
               image={current}
               items={items}
               tool={tool}
+              brushColor={brushColor}
               enabled={toolsEnabled}
               view={view}
               insets={insets}
@@ -533,27 +540,23 @@ export function ImageEditor({
               shortcuts={!confirmOpen}
               commitRef={commitBubble}
               onViewChange={setView}
-              onScaleChange={setScale}
               onAction={canvasAction}
               onLimit={showLimit}
             />
 
             <div className={styles.topActions}>
-              <PanelMenu label={t('editor.zoom')} trigger={<>{Math.round(scale * 100)}%<ChevronDown aria-hidden="true" /></>}>
-                {(close) => (
-                  <>
-                    <MenuOption selected={view.fit} onSelect={() => { setView(FIT_VIEW); close(); }}>
-                      {t('editor.zoomFit')}
-                    </MenuOption>
-                    <MenuOption selected={!view.fit && view.scale === 1} onSelect={() => { setView(centeredAt(1)); close(); }}>
-                      100%
-                    </MenuOption>
-                    <MenuOption selected={!view.fit && view.scale === 2} onSelect={() => { setView(centeredAt(2)); close(); }}>
-                      200%
-                    </MenuOption>
-                  </>
-                )}
-              </PanelMenu>
+              {/* No zoom percentage: a number-free way back appears only once zoomed. */}
+              {view.fit ? null : (
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  aria-label={t('editor.zoomFit')}
+                  title={t('editor.zoomFit')}
+                  onClick={() => setView(FIT_VIEW)}
+                >
+                  <Shrink aria-hidden="true" />
+                </button>
+              )}
               <a
                 className={styles.iconButton}
                 href={downloadUrl(current)}
@@ -588,6 +591,7 @@ export function ImageEditor({
               <EditorPanel
                 showDone={isDraft}
                 tool={tool}
+                brushColor={brushColor}
                 toolsEnabled={toolsEnabled}
                 showHint={items.length === 0 && state.canvas.past.length === 0}
                 canUndo={state.canvas.past.length > 0}
@@ -608,6 +612,10 @@ export function ImageEditor({
                 error={error}
                 submitting={submitting}
                 onToolChange={setTool}
+                onBrushColorChange={(color) => {
+                  setBrushColor(color);
+                  setTool('brush');
+                }}
                 onUndo={() => canvasAction({ type: 'undo' })}
                 onRedo={() => canvasAction({ type: 'redo' })}
                 onClear={() => canvasAction({ type: 'clear' })}

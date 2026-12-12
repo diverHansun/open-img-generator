@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { LocaleProvider } from '@/components/i18n/locale-provider';
 
-import { EditorPanel, type EditorPanelProps } from './editor-panel';
+import { adjacentBrushColor, EditorPanel, type EditorPanelProps } from './editor-panel';
 import { BEFORE_KEY, type VersionCell } from './editor-state';
 import { handleHistoryShortcut } from './image-editor';
 import { VersionStrip } from './version-strip';
@@ -25,11 +25,11 @@ it('blocks both native and canvas undo/redo while confirmation is open', () => {
 
 function panel(overrides: Partial<EditorPanelProps> = {}) {
   const props: EditorPanelProps = {
-    showDone: false, tool: 'comment', toolsEnabled: true, showHint: true, canUndo: false, canRedo: false,
+    showDone: false, tool: 'comment', brushColor: 'red', toolsEnabled: true, showHint: true, canUndo: false, canRedo: false,
     canClear: false, references: [], prompt: '', models: [], selectedKeys: new Set(), hasAnnotations: false,
     count: 1, maxCount: 4, aspectRatios: ['1:1'], aspectRatio: '', qualities: [], quality: '',
     blockReason: null, error: null, submitting: false,
-    onToolChange: vi.fn(), onUndo: vi.fn(), onRedo: vi.fn(), onClear: vi.fn(), onDone: vi.fn(),
+    onToolChange: vi.fn(), onBrushColorChange: vi.fn(), onUndo: vi.fn(), onRedo: vi.fn(), onClear: vi.fn(), onDone: vi.fn(),
     onRemoveReference: vi.fn(), onPromptChange: vi.fn(), onToggleModel: vi.fn(), onCountChange: vi.fn(),
     onAspectRatioChange: vi.fn(), onQualityChange: vi.fn(), onSubmit: vi.fn(),
     ...overrides,
@@ -49,6 +49,28 @@ describe('editor panel', () => {
     expect(html).toContain('点一下加评论，拖动框出区域');
     expect(html.match(/data-variant="primary"/g)).toHaveLength(1);
     expect(html).not.toContain('原图');
+  });
+
+  it('cycles brush colours in both directions without consuming Tab', () => {
+    for (const key of ['ArrowDown', 'ArrowRight']) expect(adjacentBrushColor('white', key)).toBe('red');
+    for (const key of ['ArrowUp', 'ArrowLeft']) expect(adjacentBrushColor('red', key)).toBe('white');
+    expect(adjacentBrushColor('blue', 'Tab')).toBeUndefined();
+  });
+
+  it('shows brush colours only with the brush, the chosen one checked, and a hint per tool', () => {
+    expect(panel()).not.toContain('role="radiogroup"');
+    const html = panel({ tool: 'brush', brushColor: 'blue' });
+    expect(html).toContain('role="radiogroup" aria-label="画笔颜色"');
+    const swatches = [...html.matchAll(/<button[^>]*role="radio"[^>]*>/g)].map(([tag]) => tag);
+    expect(swatches.map((tag) => tag.match(/tabindex="(-?\d+)"/i)?.[1])).toEqual(['-1', '-1', '0', '-1', '-1', '-1']);
+    expect(swatches.map((tag) => tag.match(/aria-label="([^"]+)"/)![1])).toEqual(['红色', '橙色', '蓝色', '绿色', '黑色', '白色']);
+    expect(swatches.filter((tag) => tag.includes('aria-checked="true"'))).toEqual([expect.stringContaining('蓝色')]);
+    expect(html).toContain('--swatch:#2563EB');
+    expect(html).toContain('拖动自由涂鸦标记，可切换颜色');
+    expect(html).not.toContain('点一下加评论');
+    expect(html).not.toContain('原图');
+    // No colours while the tools are unavailable.
+    expect(panel({ tool: 'brush', toolsEnabled: false })).not.toContain('role="radiogroup"');
   });
 
   it('entry B shows 完成 and its numbered references with ×', () => {

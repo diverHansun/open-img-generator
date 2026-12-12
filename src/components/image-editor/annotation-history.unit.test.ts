@@ -5,10 +5,11 @@ import { ANNOTATION_LIMITS, type Annotation } from '@/lib/image-edit/contract';
 import {
   annotationHistoryReducer,
   annotationProblem,
+  addBrushStroke,
   annotationRoom,
-  brushStart,
   createAnnotationHistory,
   keepsAnnotation,
+  strokeTarget,
   unsavedCount,
   withComment,
   type AnnotationHistoryAction,
@@ -84,12 +85,41 @@ describe('annotation history', () => {
     expect(unsavedCount([point('a')], [point('a'), point('b')])).toBe(0);
   });
 
-  it('lets a full canvas still open existing marks with the brush and stops the 51st stroke at once', () => {
-    expect(brushStart({ extendsBrush: false, strokes: 0, canAdd: false, hit: 3 })).toBe('open-hit');
-    expect(brushStart({ extendsBrush: false, strokes: 0, canAdd: false, hit: null })).toBe('limit-items');
-    expect(brushStart({ extendsBrush: false, strokes: 0, canAdd: true, hit: 3 })).toBe('draw');
-    expect(brushStart({ extendsBrush: true, strokes: ANNOTATION_LIMITS.strokesPerBrush, canAdd: false, hit: null }))
-      .toBe('limit-strokes');
-    expect(brushStart({ extendsBrush: true, strokes: 49, canAdd: false, hit: null })).toBe('draw');
+  it('joins same-colour strokes into one doodle, but undoes and redoes them one stroke at a time', () => {
+    const stroke = (x: number) => ({ points: [x, 0.5] });
+    const draw = (x: number, color: 'red' | 'blue') => ({ type: 'stroke' as const, stroke: stroke(x), color, strokeWidth: 0.008 });
+    let history = run(draw(0.1, 'red'), draw(0.2, 'red'), draw(0.3, 'blue'), draw(0.4, 'red'));
+    // A colour change starts a new doodle, so drawing order (and overlap) is kept.
+    expect(history.items).toEqual([
+      { kind: 'brush', strokeWidth: 0.008, color: 'red', strokes: [stroke(0.1), stroke(0.2)] },
+      { kind: 'brush', strokeWidth: 0.008, color: 'blue', strokes: [stroke(0.3)] },
+      { kind: 'brush', strokeWidth: 0.008, color: 'red', strokes: [stroke(0.4)] },
+    ]);
+    history = annotationHistoryReducer(history, { type: 'undo' });
+    history = annotationHistoryReducer(history, { type: 'undo' });
+    history = annotationHistoryReducer(history, { type: 'undo' });
+    expect(history.items).toEqual([{ kind: 'brush', strokeWidth: 0.008, color: 'red', strokes: [stroke(0.1)] }]);
+    history = annotationHistoryReducer(history, { type: 'redo' });
+    expect(history.items[0]).toMatchObject({ strokes: [stroke(0.1), stroke(0.2)] });
+  });
+
+  it('starts a new doodle after a note, a full doodle or a commented brush, and stops at the item limit', () => {
+    const doodle = (strokes: number, extra: object = {}): Annotation =>
+      ({ kind: 'brush', strokeWidth: 0.008, color: 'red', strokes: Array.from({ length: strokes }, () => ({ points: [0, 0] })), ...extra });
+    expect(strokeTarget([doodle(1)], 'red', 0.008)).toBe('extend');
+    expect(strokeTarget([doodle(1), point('n')], 'red', 0.008)).toBe('new');
+    expect(strokeTarget([doodle(ANNOTATION_LIMITS.strokesPerBrush)], 'red', 0.008)).toBe('new');
+    expect(strokeTarget([doodle(1, { comment: 'old' })], 'red', 0.008)).toBe('new');
+    // A brush saved before colours existed is not extended by a red stroke.
+    expect(strokeTarget([{ kind: 'brush', strokeWidth: 0.008, strokes: [{ points: [0, 0] }] }], 'red', 0.008)).toBe('new');
+    const full = Array.from({ length: ANNOTATION_LIMITS.items }, () => point('x'));
+    expect(strokeTarget(full, 'red', 0.008)).toBe('full');
+    expect(addBrushStroke(full, { points: [0, 0] }, 'red', 0.008)).toBe(full);
+    const history = annotationHistoryReducer(createAnnotationHistory(full), {
+      type: 'stroke', stroke: { points: [0, 0] }, color: 'red', strokeWidth: 0.008,
+    });
+    expect(history.past).toEqual([]);
+    // Same-colour strokes still fit on a full canvas when they join the last doodle.
+    expect(strokeTarget([...full.slice(1), doodle(3)], 'red', 0.008)).toBe('extend');
   });
 });

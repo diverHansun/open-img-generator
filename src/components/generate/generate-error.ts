@@ -1,3 +1,4 @@
+import { markerNumbers, type Annotation } from '@/lib/image-edit/contract';
 import type { TranslationKey } from '@/lib/i18n';
 import { ApiClientError } from '@/lib/web-client';
 
@@ -84,6 +85,7 @@ function positiveInteger(value: unknown): number | undefined {
 /** Image-to-image validation names the field, the reason and sometimes the image or mark. */
 function inputValidationPresentation(
   details: Record<string, unknown> | undefined,
+  annotations: readonly Annotation[],
 ): Pick<GenerateErrorPresentation, 'messageKey' | 'action' | 'messageValues' | 'inputNumber' | 'annotationNumber'> | null {
   if (!details) return null;
   const inputNumber = positiveInteger(details.inputNumber);
@@ -97,9 +99,12 @@ function inputValidationPresentation(
     };
   }
   if (annotationNumber !== undefined) {
+    // The API counts every item. Only numbered marks have a user-facing index.
+    const number = markerNumbers(annotations)[annotationNumber - 1];
+    if (number == null) return { messageKey: 'generate.error.markupInvalid', action: 'none' };
     return {
       messageKey: 'generate.error.annotationInvalid',
-      messageValues: { number: annotationNumber },
+      messageValues: { number },
       annotationNumber,
       action: 'none',
     };
@@ -126,6 +131,7 @@ function inputValidationPresentation(
 export function mapGenerateError(
   cause: unknown,
   operation: GenerateOperation,
+  annotations: readonly Annotation[] = [],
 ): GenerateErrorPresentation {
   const error = cause instanceof ApiClientError ? cause : null;
   let presentation: Pick<
@@ -135,7 +141,7 @@ export function mapGenerateError(
 
   switch (error?.code) {
     case 'VALIDATION_ERROR':
-      presentation = inputValidationPresentation(error.details) ?? {
+      presentation = inputValidationPresentation(error.details, annotations) ?? {
         messageKey: 'generate.error.validation',
         action: 'none',
       };

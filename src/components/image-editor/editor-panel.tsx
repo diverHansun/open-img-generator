@@ -18,6 +18,7 @@ import type { AvailableModelTarget } from '@/components/generate/generate-state'
 import { qualityOptions } from '@/components/generate/generate-state';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { Button } from '@/components/ui/button';
+import { MARKUP_COLORS, type MarkupColor } from '@/lib/image-edit/contract';
 import type { TranslationKey } from '@/lib/i18n';
 
 import type { EditorTool } from './editor-canvas';
@@ -117,9 +118,27 @@ export function MenuOption({
   );
 }
 
+const colors = Object.keys(MARKUP_COLORS) as MarkupColor[];
+
+export function adjacentBrushColor(color: MarkupColor, key: string): MarkupColor | undefined {
+  const index = colors.indexOf(color);
+  if (key === 'ArrowRight' || key === 'ArrowDown') return colors[(index + 1) % colors.length];
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return colors[(index + colors.length - 1) % colors.length];
+}
+
+const COLOR_LABELS: Record<MarkupColor, TranslationKey> = {
+  red: 'editor.color.red',
+  orange: 'editor.color.orange',
+  blue: 'editor.color.blue',
+  green: 'editor.color.green',
+  black: 'editor.color.black',
+  white: 'editor.color.white',
+};
+
 export type EditorPanelProps = {
   showDone: boolean;
   tool: EditorTool;
+  brushColor: MarkupColor;
   toolsEnabled: boolean;
   showHint: boolean;
   canUndo: boolean;
@@ -140,6 +159,7 @@ export type EditorPanelProps = {
   error: string | null;
   submitting: boolean;
   onToolChange: (tool: EditorTool) => void;
+  onBrushColorChange: (color: MarkupColor) => void;
   onUndo: () => void;
   onRedo: () => void;
   onClear: () => void;
@@ -198,6 +218,32 @@ export function EditorPanel(props: EditorPanelProps) {
             </button>
           );
         })}
+        {props.toolsEnabled && props.tool === 'brush' ? (
+          <div className={styles.swatches} role="radiogroup" aria-label={t('editor.brushColor')}>
+            {colors.map((color) => (
+              <button
+                key={color}
+                type="button"
+                role="radio"
+                className={styles.swatch}
+                aria-checked={props.brushColor === color}
+                aria-label={t(COLOR_LABELS[color])}
+                title={t(COLOR_LABELS[color])}
+                data-color={color}
+                style={{ '--swatch': MARKUP_COLORS[color] } as React.CSSProperties}
+                tabIndex={props.brushColor === color ? 0 : -1}
+                onKeyDown={(event) => {
+                  const next = adjacentBrushColor(color, event.key);
+                  if (!next) return;
+                  event.preventDefault();
+                  props.onBrushColorChange(next);
+                  event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-color="${next}"]`)?.focus();
+                }}
+                onClick={() => props.onBrushColorChange(color)}
+              />
+            ))}
+          </div>
+        ) : null}
         <span className={styles.toolDivider} aria-hidden="true" />
         <button type="button" className={styles.iconButton} aria-label={t('editor.undo')} title={t('editor.undo')} disabled={!props.canUndo} onClick={props.onUndo}>
           <Undo2 aria-hidden="true" />
@@ -208,8 +254,8 @@ export function EditorPanel(props: EditorPanelProps) {
         <button type="button" className={styles.iconButton} aria-label={t('editor.clear')} title={t('editor.clear')} disabled={!props.canClear} onClick={props.onClear}>
           <Trash2 aria-hidden="true" />
         </button>
-        {props.toolsEnabled && props.showHint && props.tool === 'comment' ? (
-          <span className={styles.toolHint}>{t('editor.commentHint')}</span>
+        {props.toolsEnabled && props.showHint ? (
+          <span className={styles.toolHint}>{t(props.tool === 'comment' ? 'editor.commentHint' : 'editor.brushHint')}</span>
         ) : null}
         <span className={styles.panelSpacer} />
         {!props.toolsEnabled ? <span className={styles.toolHint}>{t('editor.toolsUnsupported')}</span> : null}

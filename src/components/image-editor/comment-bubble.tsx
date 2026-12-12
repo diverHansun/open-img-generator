@@ -29,7 +29,6 @@ export function focusLeavesBubble(bubble: Pick<Node, 'contains'> | null, next: N
  */
 export function CommentBubble({
   number,
-  focusKey,
   value,
   maxLength,
   position,
@@ -40,8 +39,6 @@ export function CommentBubble({
   onDelete,
 }: {
   number: number;
-  /** Changes when the mark grows (another brush stroke): typing goes back to the bubble. */
-  focusKey: number;
   value: string;
   maxLength: number;
   position: { left: number; top: number };
@@ -67,7 +64,7 @@ export function CommentBubble({
 
   React.useEffect(() => {
     inputRef.current?.focus({ preventScroll: true });
-  }, [number, focusKey]);
+  }, [number]);
 
   return (
     <div

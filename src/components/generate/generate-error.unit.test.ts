@@ -54,14 +54,21 @@ describe('Generate error presentation', () => {
       [{ field: 'targets', reason: 'image_input_unsupported' }, 'generate.error.imageInputUnsupported'],
       [{ field: 'annotations', reason: 'target_model_unsupported' }, 'generate.error.annotationUnsupported'],
       [{ field: 'annotations', reason: 'requires_main_image' }, 'generate.error.annotationRequiresMain'],
-      [{ field: 'annotations', reason: 'invalid', annotationNumber: 2 }, 'generate.error.annotationInvalid'],
+      [{ field: 'annotations', reason: 'invalid', annotationNumber: 2 }, 'generate.error.markupInvalid'],
       [{ field: 'count', reason: 'too_many' }, 'generate.error.validation'],
     ] as const;
-    expect(
-      mapGenerateError(new ApiClientError('x', 400, 'VALIDATION_ERROR', false, undefined, undefined, {
-        field: 'annotations', reason: 'invalid', annotationNumber: 4,
-      }), 'submit'),
-    ).toMatchObject({ annotationNumber: 4, messageValues: { number: 4 } });
+    const doodle = { kind: 'brush' as const, strokeWidth: 0.01, strokes: [{ points: [0, 0] }] };
+    const reject = (annotationNumber: number) => mapGenerateError(
+      new ApiClientError('x', 400, 'VALIDATION_ERROR', false, undefined, undefined, {
+        field: 'annotations', reason: 'invalid', annotationNumber,
+      }),
+      'submit', [doodle, doodle, { kind: 'point', x: 0, y: 0, comment: 'edit' }],
+    );
+    for (const index of [1, 2, 4]) {
+      expect(reject(index).messageKey).toBe('generate.error.markupInvalid');
+      expect(reject(index).messageValues).toBeUndefined();
+    }
+    expect(reject(3)).toMatchObject({ annotationNumber: 3, messageValues: { number: 1 } });
     for (const [details, messageKey] of reasons) {
       expect(
         mapGenerateError(new ApiClientError('x', 400, 'VALIDATION_ERROR', false, undefined, undefined, details), 'submit'),

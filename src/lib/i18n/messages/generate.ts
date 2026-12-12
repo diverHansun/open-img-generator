@@ -155,6 +155,7 @@ export const generateZhCN = {
   'generate.error.imageInputUnsupported': '所选模型不支持图片输入。',
   'generate.error.annotationUnsupported': '所选模型不支持标注。',
   'generate.error.annotationRequiresMain': '标注需要一张主图。',
+  'generate.error.markupInvalid': '标注无效，请调整后重试。',
   'generate.error.annotationInvalid': '第 {number} 条标注无效，请修改后重试。',
 } as const;
 
@@ -315,5 +316,6 @@ export const generateEn: Record<keyof typeof generateZhCN, string> = {
   'generate.error.imageInputUnsupported': 'A selected model does not accept image input.',
   'generate.error.annotationUnsupported': 'A selected model does not support annotations.',
   'generate.error.annotationRequiresMain': 'Annotations need a main image.',
+  'generate.error.markupInvalid': 'Invalid markup annotation. Adjust it and try again.',
   'generate.error.annotationInvalid': 'Annotation {number} is invalid. Fix it and try again.',
 };

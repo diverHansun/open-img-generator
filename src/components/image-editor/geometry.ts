@@ -1,4 +1,4 @@
-import { ANNOTATION_LIMITS, type Annotation } from '@/lib/image-edit/contract';
+import { ANNOTATION_LIMITS, hasMarker, type Annotation } from '@/lib/image-edit/contract';
 import { MARKUP_STYLE as style, badgeCenter, coordinatePixel } from '@/lib/image-edit/style';
 
 /**
@@ -71,6 +71,40 @@ export function appendStrokePoint(
     if (Math.hypot(dx, dy) < minStep) return points as number[];
   }
   return [...points, x, y];
+}
+
+/**
+ * Drops brush points that lie within `tolerance` (image-width fractions) of the
+ * line through their neighbours (Ramer–Douglas–Peucker). A freehand stroke
+ * keeps its look with a fraction of the points, so more strokes fit the
+ * shared 10,000-point budget.
+ */
+export function simplifyStroke(points: readonly number[], tolerance: number, aspect: number): number[] {
+  const count = points.length / 2;
+  if (count <= 2) return [...points];
+  // Distances in image-width units: y is scaled by height / width.
+  const x = (i: number) => points[i * 2]!;
+  const y = (i: number) => points[i * 2 + 1]! / aspect;
+  const keep = new Uint8Array(count);
+  keep[0] = 1;
+  keep[count - 1] = 1;
+  const stack: [number, number][] = [[0, count - 1]];
+  while (stack.length) {
+    const [first, last] = stack.pop()!;
+    let farthest = -1;
+    let distance = tolerance;
+    for (let i = first + 1; i < last; i += 1) {
+      const d = segmentDistance(x(i), y(i), x(first), y(first), x(last), y(last));
+      if (d > distance) {
+        distance = d;
+        farthest = i;
+      }
+    }
+    if (farthest < 0) continue;
+    keep[farthest] = 1;
+    stack.push([first, farthest], [farthest, last]);
+  }
+  return Array.from(keep).flatMap((kept, i) => (kept ? [points[i * 2]!, points[i * 2 + 1]!] : []));
 }
 
 export type MarkupMetrics = {
@@ -155,7 +189,10 @@ function hitsItem(item: Annotation, px: number, py: number, size: ImageSize, m: 
   }
 }
 
-/** The topmost annotation under a point, as an index; `tolerance` is in image pixels. */
+/**
+ * The topmost numbered mark under a point, as an index; `tolerance` is in
+ * image pixels. Plain brush doodles are skipped: a comment can go on top of one.
+ */
 export function hitTest(
   items: readonly Annotation[],
   point: Fraction,
@@ -166,7 +203,8 @@ export function hitTest(
   const px = coordinatePixel(point.x, size.width);
   const py = coordinatePixel(point.y, size.height);
   for (let index = items.length - 1; index >= 0; index -= 1) {
-    if (hitsItem(items[index]!, px, py, size, metrics, tolerance)) return index;
+    const item = items[index]!;
+    if (hasMarker(item) && hitsItem(item, px, py, size, metrics, tolerance)) return index;
   }
   return null;
 }
