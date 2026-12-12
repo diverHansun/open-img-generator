@@ -8,13 +8,21 @@ import { ApiClientError } from '@/lib/web-client';
 import styles from './workspace-shell.module.css';
 
 export const WORKSPACE_NOTICE_DURATION_MS = 3_000;
+/** A notice with something to click stays long enough to reach it. */
+export const WORKSPACE_NOTICE_ACTION_DURATION_MS = 6_000;
 
 export type WorkspaceNotice = Readonly<{
   id: string;
   variant: 'info' | 'warning' | 'error' | 'success';
   title: string;
   detail?: string;
+  /** One plain text link, e.g. "查看"; clicking it also dismisses the notice. */
+  action?: Readonly<{ label: string; onClick: () => void }>;
 }>;
+
+export function workspaceNoticeDuration(notice: Pick<WorkspaceNotice, 'action'>): number {
+  return notice.action ? WORKSPACE_NOTICE_ACTION_DURATION_MS : WORKSPACE_NOTICE_DURATION_MS;
+}
 
 export function prependWorkspaceNotice(
   notices: readonly WorkspaceNotice[],
@@ -107,7 +115,7 @@ export function WorkspaceNoticeProvider({ children }: { children: React.ReactNod
   const showWorkspaceNotice = React.useCallback((input: WorkspaceNoticeInput) => {
     const id = crypto.randomUUID();
     setNotices((current) => prependWorkspaceNotice(current, { ...input, id }));
-    timers.current.set(id, window.setTimeout(() => dismiss(id), WORKSPACE_NOTICE_DURATION_MS));
+    timers.current.set(id, window.setTimeout(() => dismiss(id), workspaceNoticeDuration(input)));
   }, [dismiss]);
 
   React.useEffect(() => () => {
@@ -128,8 +136,21 @@ export function WorkspaceNoticeProvider({ children }: { children: React.ReactNod
           <InlineNotice
             key={notice.id}
             className={styles.noticeCard}
+            style={{ animationDuration: `${workspaceNoticeDuration(notice)}ms` }}
             variant={notice.variant}
             title={notice.title}
+            action={notice.action ? (
+              <button
+                type="button"
+                className={styles.noticeAction}
+                onClick={() => {
+                  dismiss(notice.id);
+                  notice.action?.onClick();
+                }}
+              >
+                {notice.action.label}
+              </button>
+            ) : undefined}
           >
             {notice.detail ? <p>{notice.detail}</p> : null}
           </InlineNotice>

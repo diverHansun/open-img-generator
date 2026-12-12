@@ -131,3 +131,17 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.number,
+.mainDot,
+.annotations {
+  pointer-events: none;
+}
+
+.thumbButton {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  cursor: zoom-in;
+}

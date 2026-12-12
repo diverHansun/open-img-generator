@@ -79,6 +79,16 @@ export function defaultImageModelKeys(models: AvailableModelTarget[]): string[] 
   return key ? [key] : [];
 }
 
+/** Browser storage for the generate settings; the image editor reads them too. */
+export function generateConfigurationStorageKey(projectId: string): string {
+  return 'generateConfiguration:' + projectId;
+}
+
+/** The session Generate last used in a project. */
+export function lastSessionStorageKey(projectId: string): string {
+  return 'lastSession:' + projectId;
+}
+
 export type GenerateConfiguration = {
   selectedKeys: string[];
   /** Image-to-image keeps its own selection; null until first chosen. */

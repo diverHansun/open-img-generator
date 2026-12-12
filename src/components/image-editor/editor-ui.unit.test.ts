@@ -1,0 +1,100 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+
+import { LocaleProvider } from '@/components/i18n/locale-provider';
+
+import { EditorPanel, type EditorPanelProps } from './editor-panel';
+import { BEFORE_KEY, type VersionCell } from './editor-state';
+import { handleHistoryShortcut } from './image-editor';
+import { VersionStrip } from './version-strip';
+
+it('blocks both native and canvas undo/redo while confirmation is open', () => {
+  const canvasAction = vi.fn();
+  for (const metaKey of [true, false]) {
+    for (const shiftKey of [true, false]) {
+      const preventDefault = vi.fn();
+      handleHistoryShortcut({
+        key: shiftKey ? 'Z' : 'z', metaKey, ctrlKey: !metaKey, shiftKey, target: null, preventDefault,
+      }, true, canvasAction);
+      expect(preventDefault).toHaveBeenCalledOnce();
+    }
+  }
+  expect(canvasAction).not.toHaveBeenCalled();
+});
+
+function panel(overrides: Partial<EditorPanelProps> = {}) {
+  const props: EditorPanelProps = {
+    showDone: false, tool: 'comment', toolsEnabled: true, showHint: true, canUndo: false, canRedo: false,
+    canClear: false, references: [], prompt: '', models: [], selectedKeys: new Set(), hasAnnotations: false,
+    count: 1, maxCount: 4, aspectRatios: ['1:1'], aspectRatio: '', qualities: [], quality: '',
+    blockReason: null, error: null, submitting: false,
+    onToolChange: vi.fn(), onUndo: vi.fn(), onRedo: vi.fn(), onClear: vi.fn(), onDone: vi.fn(),
+    onRemoveReference: vi.fn(), onPromptChange: vi.fn(), onToggleModel: vi.fn(), onCountChange: vi.fn(),
+    onAspectRatioChange: vi.fn(), onQualityChange: vi.fn(), onSubmit: vi.fn(),
+    ...overrides,
+  };
+  return renderToStaticMarkup(createElement(LocaleProvider, null, createElement(EditorPanel, props)));
+}
+
+const image = (id: string) => ({ id, url: `/api/images/${id}`, width: 1, height: 1, source: 'generated' as const });
+
+describe('editor panel', () => {
+  it('entry A has two tools, no 完成 and no references; Generate is the only solid button', () => {
+    const html = panel();
+    expect(html).toContain('aria-label="评论"');
+    expect(html).toContain('aria-label="画笔"');
+    expect(html).not.toContain('完成');
+    expect(html).not.toContain('aria-label="参考图"');
+    expect(html).toContain('点一下加评论，拖动框出区域');
+    expect(html.match(/data-variant="primary"/g)).toHaveLength(1);
+    expect(html).not.toContain('原图');
+  });
+
+  it('entry B shows 完成 and its numbered references with ×', () => {
+    const html = panel({ showDone: true, references: [{ key: 'a', number: 1, url: 'blob:a' }] });
+    expect(html).toContain('完成');
+    expect(html).toContain('aria-label="移除图1"');
+  });
+
+  it('greys the tools with one short reason when no selected model can follow annotations', () => {
+    const html = panel({ toolsEnabled: false });
+    expect(html).toContain('所选模型不支持标注');
+    expect(html).not.toContain('点一下加评论');
+    expect(html.match(/所选模型不支持标注/g)).toHaveLength(1);
+  });
+
+  it('explains a blocked Generate only in its tooltip', () => {
+    const html = panel({ blockReason: '先写下要改什么' });
+    expect(html).toContain('aria-disabled="true"');
+    expect(html).toContain('role="tooltip"');
+  });
+});
+
+describe('version strip', () => {
+  const render = (cells: VersionCell[], currentKey = BEFORE_KEY) =>
+    renderToStaticMarkup(
+      createElement(LocaleProvider, null, createElement(VersionStrip, { cells, currentKey, narrow: false, onSelect: vi.fn(), onRestore: vi.fn() })),
+    );
+
+  it('stays hidden until something was generated', () => {
+    expect(render([{ kind: 'image', key: BEFORE_KEY, image: image('b'), generationId: null }])).toBe('');
+  });
+
+  it('puts 修改前 first, marks the current version and keeps a failure popover closed until asked', () => {
+    const html = render([
+      { kind: 'image', key: BEFORE_KEY, image: image('b'), generationId: null },
+      { kind: 'image', key: 'r1', image: image('r1'), generationId: 'g1' },
+      { kind: 'pending', key: 'p', generationId: 'g2' },
+      { kind: 'failed', key: 'f', generationId: 'g3', error: { code: 'ANNOTATION_INVALID', message: 'x', retryable: false, annotationNumber: 2 }, restorable: true },
+    ], 'r1');
+    expect(html.indexOf('修改前')).toBeLessThan(html.indexOf('版本 1'));
+    expect(html).toMatch(/aria-label="版本 1" aria-current="true"/);
+    expect(html).toContain('aria-label="生成中"');
+    // The failed cell is a real button; its popover (reason, 恢复标注) opens on hover or focus.
+    expect(html).toMatch(/<button[^>]*aria-label="生成失败"[^>]*aria-expanded="false"/);
+    expect(html).not.toContain('role="tooltip"');
+    expect(html).not.toContain('恢复标注');
+    expect(html).not.toContain('原图');
+  });
+});

@@ -278,6 +278,25 @@
   transform: translateX(-50%);
 }
 
+/* While the image editor is open its panel owns the bottom: notices move to the top. */
+:global(body:has([data-image-editor-open])) .noticeStack {
+  top: 16px;
+  bottom: auto;
+}
+
+.noticeAction {
+  padding: 0 2px;
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.noticeAction:hover {
+  color: var(--accent-hover);
+}
+
 .noticeCard {
   padding: 6px 12px;
   border: 1px solid var(--glass-edge);

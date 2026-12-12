@@ -15,17 +15,20 @@ export function InlineNotice({
   children,
   action,
   className,
+  style,
 }: {
   variant?: keyof typeof icons;
   title: string;
   children?: React.ReactNode;
   action?: React.ReactNode;
   className?: string;
+  style?: React.CSSProperties;
 }) {
   const Icon = icons[variant];
   return (
     <section
       className={[styles.notice, className].filter(Boolean).join(' ')}
+      style={style}
       data-variant={variant}
       role={variant === 'error' ? 'alert' : 'status'}
     >

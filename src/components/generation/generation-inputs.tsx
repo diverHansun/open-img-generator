@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Pencil } from 'lucide-react';
 
 import { useLocale } from '@/components/i18n/locale-provider';
+import { AnnotatedImageDialog } from '@/components/image-editor/annotated-image-dialog';
 import type { GenerationView } from '@/lib/web-client';
 
 import styles from './generation-inputs.module.css';
@@ -20,8 +21,19 @@ export function groupSentPrompts(jobs: GenerationView['jobs']): SentPromptGroup[
   return [...groups].map(([text, models]) => ({ text, models }));
 }
 
-/** The stored input, or the deleted placeholder when it is gone or fails to load. */
-function InputThumb({ url, label }: { url: string | null; label: string }) {
+/**
+ * The stored input, or the deleted placeholder when it is gone or fails to
+ * load. With `onOpen` it opens on click, but never once it has failed.
+ */
+function InputThumb({
+  url,
+  label,
+  open,
+}: {
+  url: string | null;
+  label: string;
+  open?: { label: string; onOpen: () => void };
+}) {
   const { t } = useLocale();
   const [failed, setFailed] = React.useState(false);
   if (!url || failed) {
@@ -31,9 +43,13 @@ function InputThumb({ url, label }: { url: string | null; label: string }) {
       </span>
     );
   }
+  // eslint-disable-next-line @next/next/no-img-element
+  const image = <img src={url} alt={label} loading="lazy" onError={() => setFailed(true)} />;
+  if (!open) return image;
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={url} alt={label} loading="lazy" onError={() => setFailed(true)} />
+    <button type="button" className={styles.thumbButton} aria-label={open.label} onClick={open.onOpen}>
+      {image}
+    </button>
   );
 }
 
@@ -43,6 +59,7 @@ function InputThumb({ url, label }: { url: string | null; label: string }) {
  */
 export function GenerationInputs({ view }: { view: Pick<GenerationView, 'inputs' | 'annotations' | 'jobs'> }) {
   const { t } = useLocale();
+  const [viewing, setViewing] = React.useState<{ url: string; title: string } | null>(null);
   const inputs = [...(view.inputs ?? [])].sort((left, right) => left.number - right.number);
   if (inputs.length === 0) return null;
   const failedNumbers = new Set(
@@ -50,7 +67,8 @@ export function GenerationInputs({ view }: { view: Pick<GenerationView, 'inputs'
       job.status === 'failed' && job.error?.inputNumber !== undefined ? [job.error.inputNumber] : [],
     ),
   );
-  const annotationCount = view.annotations?.items.length ?? 0;
+  const annotations = view.annotations?.items ?? [];
+  const annotationCount = annotations.length;
   const sent = groupSentPrompts(view.jobs);
 
   return (
@@ -63,6 +81,8 @@ export function GenerationInputs({ view }: { view: Pick<GenerationView, 'inputs'
             input.role === 'main' ? t('generate.input.main') : null,
             input.removed ? t('generation.inputs.deleted') : null,
           ].filter(Boolean).join(' · ');
+          const annotatedUrl =
+            input.role === 'main' && annotationCount > 0 && !input.removed ? input.url : null;
           return (
             <li
               key={input.number}
@@ -70,7 +90,15 @@ export function GenerationInputs({ view }: { view: Pick<GenerationView, 'inputs'
               data-failed={failedNumbers.has(input.number) || undefined}
               title={label}
             >
-              <InputThumb url={input.removed ? null : input.url} label={label} />
+              <InputThumb
+                url={input.removed ? null : input.url}
+                label={label}
+                // The annotated main image opens with its markup, read only.
+                open={annotatedUrl ? {
+                  label: `${label} · ${t('generate.input.annotationCount', { count: annotationCount })}`,
+                  onOpen: () => setViewing({ url: annotatedUrl, title: `${label} · ✎${annotationCount}` }),
+                } : undefined}
+              />
               <span className={styles.number} aria-hidden="true">{input.number}</span>
               {input.role === 'main' ? <span className={styles.mainDot} aria-hidden="true" /> : null}
               {input.role === 'main' && annotationCount > 0 ? (
@@ -93,6 +121,14 @@ export function GenerationInputs({ view }: { view: Pick<GenerationView, 'inputs'
             </div>
           ))}
         </details>
+      ) : null}
+      {viewing ? (
+        <AnnotatedImageDialog
+          url={viewing.url}
+          title={viewing.title}
+          annotations={annotations}
+          onClose={() => setViewing(null)}
+        />
       ) : null}
     </section>
   );

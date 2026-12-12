@@ -43,7 +43,9 @@ import {
   clampGenerateCount,
   createInitialGenerateTaskState,
   resolveImageModelKeys,
+  generateConfigurationStorageKey,
   generateTaskReducer,
+  lastSessionStorageKey,
   normalizeQuality,
   parseGenerateCountInput,
   restoreGenerateConfiguration,
@@ -65,14 +67,6 @@ type LoadState =
 
 function modelKey(target: GenerationTarget): string {
   return target.provider + ':' + target.model;
-}
-
-function lastSessionStorageKey(projectId: string): string {
-  return 'lastSession:' + projectId;
-}
-
-function generateConfigurationStorageKey(projectId: string): string {
-  return 'generateConfiguration:' + projectId;
 }
 
 function readLastSession(projectId: string, sessions: Session[]): string {

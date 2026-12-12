@@ -37,6 +37,7 @@ import {
   type Project,
 } from '@/lib/web-client';
 
+import { ImageEditorHost } from '@/components/image-editor/image-editor-host';
 import { InputDraftProvider, useInputDraft } from '@/components/input-draft/input-draft-provider';
 
 import { GenerateModeSwitch } from './generate-mode-switch';
@@ -376,6 +377,7 @@ export function WorkspaceShell({
               ) : workspace ? (
                 <WorkspaceContext.Provider value={workspace}>
                   {children}
+                  <ImageEditorHost />
                 </WorkspaceContext.Provider>
               ) : (
                 <p className={styles.loading}>{t('workspace.loading')}</p>

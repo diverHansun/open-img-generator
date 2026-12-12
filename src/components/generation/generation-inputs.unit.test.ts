@@ -44,4 +44,22 @@ describe('generation inputs', () => {
     expect(html).not.toContain('<details open');
     expect(html).not.toContain('原图');
   });
+
+  it('opens only the annotated main image with its markup, read only', () => {
+    const html = render({
+      inputs: [
+        { number: 1, role: 'reference', source: 'uploaded', id: 'r', url: '/api/uploads/r', width: 1, height: 1, removed: false },
+        { number: 2, role: 'main', source: 'uploaded', id: 'm', url: '/api/uploads/m', width: 1, height: 1, removed: false },
+      ],
+      annotations: { version: 1, items: [{ kind: 'point', x: 0.1, y: 0.1, comment: 'c' }] },
+      jobs: [job('a', 'sent')],
+    });
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="图2 · 主图 · 1 条标注"');
+    // Without annotations nothing opens from here.
+    expect(render({
+      inputs: [{ number: 1, role: 'main', source: 'uploaded', id: 'm', url: '/api/uploads/m', width: 1, height: 1, removed: false }],
+      jobs: [job('a', 'sent')],
+    })).not.toContain('<button');
+  });
 });
