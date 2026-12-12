@@ -17,11 +17,13 @@ it('NOTE-1, NOTE-3 numbers the marks with badges and names a plain brush by colo
 });
 
 it('NOTE-5 lists doodle colours once in drawing order and numbers only badged marks', () => {
-  const doodle = (color?: 'blue' | 'white' | 'red'): Annotation =>
+  const doodle = (color?: 'blue' | 'white' | 'red' | `#${string}`): Annotation =>
     ({ kind: 'brush', strokeWidth: 0.008, ...(color ? { color } : {}), strokes: [{ points: [0.1, 0.1] }] });
   expect(buildMarkupNote({ version: 1, items: [doodle('blue'), doodle('white'), doodle('blue')] })).toBe(
     '标注说明：第 1 张图上用蓝色、白色画笔涂鸦做了标记，笔迹标出了要修改的位置；提示词提到某种颜色时，指的就是这种颜色的笔迹。',
   );
+  expect(buildMarkupNote({ version: 1, items: [doodle('#ec4899'), doodle('#EC4899'), doodle('blue')] }))
+    .toContain('用#EC4899、蓝色画笔涂鸦');
   const [point] = makeAnnotationSet().items;
   expect(buildMarkupNote({ version: 1, items: [doodle('blue'), point, { ...doodle(), comment: '旧的带评论画笔' }, doodle()] }))
     .toBe([

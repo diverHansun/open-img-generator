@@ -1,7 +1,7 @@
 import { FieldValidationError } from '../errors';
 import {
-  ANNOTATION_FORMAT_VERSION, ANNOTATION_LIMITS as limits, isMarkupColor, normalizeAnnotationComment,
-  type Annotation, type AnnotationSet,
+  ANNOTATION_FORMAT_VERSION, ANNOTATION_LIMITS as limits, isHexColor, isMarkupColor, normalizeAnnotationComment,
+  type Annotation, type AnnotationSet, type HexColor, type MarkupColor,
 } from './contract';
 
 function invalid(field: string, reason: string, annotationNumber?: number): never {
@@ -72,7 +72,7 @@ function extent(raw: unknown, start: number, field: string, number: number) {
 type RawItem =
   | { kind: 'point'; x: unknown; y: unknown; comment: string }
   | { kind: 'box'; x: unknown; y: unknown; width: unknown; height: unknown; comment: string }
-  | { kind: 'brush'; strokeWidth: unknown; strokes: { points: unknown[] }[]; color?: unknown; comment?: string };
+  | { kind: 'brush'; strokeWidth: unknown; strokes: { points: unknown[] }[]; color?: MarkupColor; comment?: string };
 
 // Inspect only bounded metadata. No allocation or traversal of coordinate arrays
 // until the totals across *all* items are known to fit.
@@ -93,7 +93,7 @@ function checkBudgets(items: unknown[]): asserts items is RawItem[] {
       continue;
     }
     onlyKeys(item, ['kind', 'comment', 'strokeWidth', 'strokes', 'color'], 'items', number);
-    // An omitted colour is the original markup red; anything else must be a known name.
+    // An omitted colour is the original markup red; accept only preset names or six-digit hex.
     if (item.color !== undefined && !isMarkupColor(item.color)) invalid('color', 'unknown_color', number);
     if (!Array.isArray(item.strokes) || !item.strokes.length || item.strokes.length > limits.strokesPerBrush) {
       invalid('strokes', 'invalid_length', number);
@@ -114,6 +114,7 @@ function checkBudgets(items: unknown[]): asserts items is RawItem[] {
 function normalizeItem(item: RawItem, number: number): Annotation {
   const comment = normalizeAnnotationComment(item.comment ?? '');
   if (item.kind === 'brush') {
+    const color = isHexColor(item.color) ? item.color.toUpperCase() as HexColor : item.color;
     const strokeWidth = rounded(rawFraction(item.strokeWidth, 'strokeWidth', number, limits.strokeWidth));
     if (strokeWidth <= 0 || strokeWidth > limits.strokeWidth) invalid('strokeWidth', 'out_of_range', number);
     const strokes = item.strokes.map(({ points }, j) => ({
@@ -121,7 +122,7 @@ function normalizeItem(item: RawItem, number: number): Annotation {
     }));
     return {
       kind: 'brush', strokeWidth, strokes,
-      ...(isMarkupColor(item.color) ? { color: item.color } : {}),
+      ...(color ? { color } : {}),
       ...(comment ? { comment } : {}),
     };
   }

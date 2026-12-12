@@ -514,7 +514,7 @@ export function ImageEditor({
             onEscapeKeyDown={(event) => {
               event.preventDefault();
               // Menus and the comment bubble close themselves first.
-              if ((document.activeElement as HTMLElement | null)?.closest('[data-editor-popover]')) return;
+              if (document.querySelector('[data-editor-popover]')) return;
               void requestClose();
             }}
             // Start on the editor itself, so Space pans instead of pressing a button.

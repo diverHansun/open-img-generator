@@ -55,7 +55,8 @@ describe('annotation validation', () => {
       expect(validateAnnotations(set({ ...brush, color }))).toEqual(set({ ...brush, color }));
     }
     expect(validateAnnotations(set(brush))?.items[0]).not.toHaveProperty('color');
-    for (const color of ['purple', '#E5484D', 'Red', '', '__proto__', 'toString', null, 1, ['red']]) {
+    expect(validateAnnotations(set({ ...brush, color: '#eC489a' }))?.items[0]).toMatchObject({ color: '#EC489A' });
+    for (const color of ['purple', '#fff', '#112233ff', 'abcdef', '#0gg000', '#123456 ', '#123456\n', 'Red', '', '__proto__', 'toString', null, 1, ['red']]) {
       rejects(set(point, { ...brush, color }), 'color', 2);
     }
     rejects(set({ ...point, color: 'red' }), 'items.color', 1);

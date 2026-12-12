@@ -17,6 +17,8 @@ describe('markup overlay', () => {
     expect(layer).not.toContain('<svg');
     expect(layer).not.toContain('script');
     expect(layer).toContain('stroke="#16A34A"');
+    expect(layer).toContain('fill="#2563EB" fill-opacity="0.08"');
+    expect(layer).toContain('fill="#2563EB" stroke="#FFFFFF"');
   });
 
   it('never writes an unknown colour into the SVG, even from unvalidated draft data', () => {
@@ -24,6 +26,14 @@ describe('markup overlay', () => {
     const layer = markupLayer(items as never, { width: 100, height: 100 });
     expect(layer).not.toContain('script');
     expect(layer).toContain('stroke="#E53935"');
+  });
+
+  it('shows custom colours on the read-only layer with a dark outline for pale strokes', () => {
+    const layer = markupLayer([{ kind: 'brush', strokeWidth: 0.01, color: '#FFFAEB', strokes: [{ points: [0.5, 0.5] }] }],
+      { width: 400, height: 400 });
+    expect(layer).toContain('stroke="#FFFAEB"');
+    expect(layer).toContain('stroke="#52525B"');
+    expect(layer).not.toContain('<circle');
   });
 
   it('draws nothing without annotations', () => {

@@ -16,8 +16,8 @@ export type BoxAnnotation = {
   kind: 'box'; x: number; y: number; width: number; height: number; comment: string;
 };
 /**
- * Brush colours, by the name stored in annotation data. The hex values are what
- * the canvas and the server draw, so both read them from here.
+ * Preset brush colours, by the name stored in annotation data. The canvas and server
+ * share this palette. Custom colours are stored directly as six-digit hex.
  */
 export const MARKUP_COLORS = {
   red: '#E5484D',
@@ -27,11 +27,17 @@ export const MARKUP_COLORS = {
   black: '#18181B',
   white: '#FFFFFF',
 } as const;
-export type MarkupColor = keyof typeof MARKUP_COLORS;
+export type PresetColor = keyof typeof MARKUP_COLORS;
+export type HexColor = `#${string}`;
+export type MarkupColor = PresetColor | HexColor;
 export const DEFAULT_MARKUP_COLOR: MarkupColor = 'red';
 
+export function isHexColor(value: unknown): value is HexColor {
+  return typeof value === 'string' && /^#[0-9A-Fa-f]{6}$/.test(value);
+}
+
 export function isMarkupColor(value: unknown): value is MarkupColor {
-  return typeof value === 'string' && Object.hasOwn(MARKUP_COLORS, value);
+  return isHexColor(value) || (typeof value === 'string' && Object.hasOwn(MARKUP_COLORS, value));
 }
 
 export type BrushStroke = { points: number[] }; // [x0, y0, x1, y1, ...]

@@ -68,7 +68,11 @@ export function buildMarkupSvg({ items }: AnnotationSet, size: ImageDimensions):
       case 'box': {
         const w = coordinatePixel(item.x + item.width, width) - x;
         const h = coordinatePixel(item.y + item.height, height) - y;
-        shapes.push(outlined(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none"`, line, outline));
+        const rect = `<rect x="${x}" y="${y}" width="${w}" height="${h}"`;
+        shapes.push(
+          `${rect} fill="${style.color}" fill-opacity="${style.boxFillOpacity}"/>`,
+          outlined(`${rect} fill="none"`, line, outline),
+        );
         break;
       }
       case 'brush': {

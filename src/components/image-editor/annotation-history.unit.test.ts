@@ -103,6 +103,15 @@ describe('annotation history', () => {
     expect(history.items[0]).toMatchObject({ strokes: [stroke(0.1), stroke(0.2)] });
   });
 
+  it('splits custom colours at 50 strokes and restores the last stroke on redo', () => {
+    const draw = { type: 'stroke', color: '#EC4899', strokeWidth: 0.008 } as const;
+    const history = run(...Array.from({ length: 51 }, () => ({ ...draw, stroke: { points: [0.1, 0.5] } })));
+    expect(history.items.map(item => item.kind === 'brush' && item.strokes.length)).toEqual([50, 1]);
+    const undone = annotationHistoryReducer(history, { type: 'undo' });
+    expect(undone.items).toHaveLength(1);
+    expect(annotationHistoryReducer(undone, { type: 'redo' }).items).toEqual(history.items);
+  });
+
   it('starts a new doodle after a note, a full doodle or a commented brush, and stops at the item limit', () => {
     const doodle = (strokes: number, extra: object = {}): Annotation =>
       ({ kind: 'brush', strokeWidth: 0.008, color: 'red', strokes: Array.from({ length: strokes }, () => ({ points: [0, 0] })), ...extra });

@@ -1,10 +1,12 @@
-import { isMarkupColor, MARKUP_COLORS, type MarkupColor } from './contract';
+import { isHexColor, isMarkupColor, MARKUP_COLORS, type MarkupColor } from './contract';
 
 // Shared by the preview canvas and the rasterizer. Dimensions scale with the short edge.
 export const MARKUP_STYLE = {
-  color: '#E53935',
+  color: MARKUP_COLORS.blue,
+  boxFillOpacity: 0.08,
+  legacyBrushColor: '#E53935',
   outline: '#FFFFFF',
-  darkOutline: '#52525B', // keeps white brush strokes visible on light images
+  darkOutline: '#52525B', // keeps pale brush strokes visible on light images
   pointDiameterRatio: 0.03,
   pointMinDiameter: 16,
   pointCoreRatio: 0.55,
@@ -38,17 +40,26 @@ export const DIGIT_PATHS = [
   'M.07 1H.3L.56 .66V.14L.43 0H.13L0 .14V.38L.13 .51H.43L.56 .4',
 ] as const;
 
+function relativeLuminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map(offset => {
+    const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 export type BrushPaint = { stroke: string; outline: string; opacity: number };
 
 /**
  * How a brush is painted: its chosen colour, or the original markup red when it
- * has none. Only known names reach the SVG, even from unvalidated browser data.
+ * has none. Only validated colours reach the SVG, even from unvalidated browser data.
  */
 export function brushPaint(color: MarkupColor | undefined): BrushPaint {
-  if (!isMarkupColor(color)) return { stroke: MARKUP_STYLE.color, outline: MARKUP_STYLE.outline, opacity: MARKUP_STYLE.brushOpacity };
+  if (!isMarkupColor(color)) return { stroke: MARKUP_STYLE.legacyBrushColor, outline: MARKUP_STYLE.outline, opacity: MARKUP_STYLE.brushOpacity };
+  const stroke = isHexColor(color) ? color.toUpperCase() : MARKUP_COLORS[color];
   return {
-    stroke: MARKUP_COLORS[color],
-    outline: color === 'white' ? MARKUP_STYLE.darkOutline : MARKUP_STYLE.outline,
+    stroke,
+    outline: relativeLuminance(stroke) > 0.82 ? MARKUP_STYLE.darkOutline : MARKUP_STYLE.outline,
     opacity: MARKUP_STYLE.colorBrushOpacity,
   };
 }

@@ -3,11 +3,12 @@ import {
   markerNumbers,
   normalizeAnnotationComment,
   type AnnotationSet,
-  type MarkupColor,
+  isHexColor,
+  type PresetColor,
 } from './contract';
 
 const labels = { point: '点', box: '框选区域', brush: '画笔圈出的区域' } as const;
-const colorNames: Record<MarkupColor, string> = {
+const colorNames: Record<PresetColor, string> = {
   red: '红色', orange: '橙色', blue: '蓝色', green: '绿色', black: '黑色', white: '白色',
 };
 const COLOR_MEANING = '笔迹标出了要修改的位置；提示词提到某种颜色时，指的就是这种颜色的笔迹。';
@@ -25,7 +26,10 @@ export function buildMarkupNote({ items }: AnnotationSet): string {
   for (const [i, item] of items.entries()) {
     const number = numbers[i];
     if (number === null) {
-      if (item.kind === 'brush') colors.add(colorNames[item.color ?? DEFAULT_MARKUP_COLOR]);
+      if (item.kind === 'brush') {
+        const color = item.color ?? DEFAULT_MARKUP_COLOR;
+        colors.add(isHexColor(color) ? color.toUpperCase() : colorNames[color]);
+      }
       continue;
     }
     const label = `标记 ${number}（${labels[item.kind]}）`;
