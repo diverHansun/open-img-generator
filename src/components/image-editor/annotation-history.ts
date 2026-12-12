@@ -1,8 +1,11 @@
 import {
   ANNOTATION_FORMAT_VERSION,
   ANNOTATION_LIMITS as limits,
+  hasMarker,
   normalizeAnnotationComment,
   type Annotation,
+  type BrushStroke,
+  type MarkupColor,
 } from '@/lib/image-edit/contract';
 
 /** Canvas annotations with undo and redo. Clearing is one undoable step. */
@@ -14,6 +17,8 @@ export type AnnotationHistory = {
 
 export type AnnotationHistoryAction =
   | { type: 'add'; item: Annotation }
+  /** One brush stroke: each is its own undo step, even when it joins the previous doodle. */
+  | { type: 'stroke'; stroke: BrushStroke; color: MarkupColor; strokeWidth: number }
   | { type: 'update'; index: number; item: Annotation }
   | { type: 'remove'; index: number }
   | { type: 'clear' }
@@ -41,6 +46,10 @@ export function annotationHistoryReducer(
   switch (action.type) {
     case 'add':
       return commit(history, [...history.items, action.item]);
+    case 'stroke': {
+      const items = addBrushStroke(history.items, action.stroke, action.color, action.strokeWidth);
+      return items === history.items ? history : commit(history, items);
+    }
     case 'update':
       if (!history.items[action.index]) return history;
       return commit(history, history.items.map((item, index) => (index === action.index ? action.item : item)));
@@ -125,25 +134,42 @@ export function unsavedCount(items: readonly Annotation[], saved: readonly Annot
   return items.filter((item) => !kept.has(JSON.stringify(item))).length;
 }
 
-export type BrushStart = 'draw' | 'open-hit' | 'limit-items' | 'limit-strokes';
-
 /**
- * What a brush press does. Extending the open brush is refused at 50 strokes
- * right away; a new brush is refused at 20 annotations, but the press can
- * still open the mark under it so it stays editable and deletable.
+ * Where the next brush stroke goes. Strokes in the same colour join the last
+ * doodle (up to 50), so free drawing rarely reaches the 20-annotation limit;
+ * a new colour, or a note in between, starts a new doodle and keeps the
+ * drawing order.
  */
-export function brushStart({
-  extendsBrush,
-  strokes,
-  canAdd,
-  hit,
-}: {
-  extendsBrush: boolean;
-  strokes: number;
-  canAdd: boolean;
-  hit: number | null;
-}): BrushStart {
-  if (extendsBrush) return strokes >= limits.strokesPerBrush ? 'limit-strokes' : 'draw';
-  if (canAdd) return 'draw';
-  return hit !== null ? 'open-hit' : 'limit-items';
+export function strokeTarget(
+  items: readonly Annotation[],
+  color: MarkupColor,
+  strokeWidth: number,
+): 'extend' | 'new' | 'full' {
+  const last = items.at(-1);
+  if (
+    last?.kind === 'brush' && !hasMarker(last) && last.color === color &&
+    last.strokeWidth === strokeWidth && last.strokes.length < limits.strokesPerBrush
+  ) {
+    return 'extend';
+  }
+  return items.length < limits.items ? 'new' : 'full';
+}
+
+/** The items with one more stroke; the same array when there is no room for it. */
+export function addBrushStroke(
+  items: readonly Annotation[],
+  stroke: BrushStroke,
+  color: MarkupColor,
+  strokeWidth: number,
+): Annotation[] {
+  switch (strokeTarget(items, color, strokeWidth)) {
+    case 'extend': {
+      const last = items.at(-1) as Extract<Annotation, { kind: 'brush' }>;
+      return [...items.slice(0, -1), { ...last, strokes: [...last.strokes, stroke] }];
+    }
+    case 'new':
+      return [...items, { kind: 'brush', strokeWidth, color, strokes: [stroke] }];
+    case 'full':
+      return items as Annotation[];
+  }
 }

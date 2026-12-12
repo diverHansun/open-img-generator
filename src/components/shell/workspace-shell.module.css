@@ -472,12 +472,18 @@
   }
 }
 
-/* A native select that reads as the last breadcrumb segment. */
+/*
+ * A native select that reads as the last breadcrumb segment. It shares the
+ * crumb's baseline, and its focus ring is drawn inside its own box: `.crumb`
+ * clips overflow, so an outer ring would be cut to a stray arc. Chromium also
+ * matches :focus-visible on a select after a mouse click; `data-pointer` keeps
+ * the ring for keyboard focus only.
+ */
 .modeSwitch {
   position: relative;
   display: inline-flex;
   align-items: center;
-  align-self: center;
+  align-self: baseline;
   color: var(--fg);
 }
 
@@ -489,8 +495,9 @@
   border-radius: 6px;
   background: transparent;
   color: inherit;
-  font-size: 13px;
+  font: inherit;
   font-weight: 600;
+  line-height: inherit;
   outline: none;
 }
 
@@ -498,9 +505,9 @@
   background: var(--pill);
 }
 
-.modeSwitch select:focus-visible {
-  outline: 1.5px solid var(--accent);
-  outline-offset: 1px;
+.modeSwitch select:focus-visible:not([data-pointer]) {
+  outline: 1.5px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  outline-offset: -1.5px;
 }
 
 .modeSwitch svg {

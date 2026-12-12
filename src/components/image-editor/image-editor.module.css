@@ -73,15 +73,13 @@
 
 /* Top-right controls float over the image once zoomed: each gets its own faint
    frosted disc (no shared bar), like the narrow preview's close button. */
-.topActions .iconButton,
-.topActions .menuTrigger {
+.topActions .iconButton {
   background: color-mix(in srgb, var(--glass-raised) 62%, transparent);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
 
-.topActions .iconButton:hover,
-.topActions .menuTrigger:hover {
+.topActions .iconButton:hover {
   background: var(--glass-raised);
 }
 
@@ -341,6 +339,58 @@
   gap: 2px;
 }
 
+@media (max-width: 479px) {
+  .panelRow {
+    flex-wrap: wrap;
+  }
+}
+
+/* Brush colours: plain dots in the tool row, the chosen one ringed. */
+.swatches {
+  display: flex;
+  align-items: center;
+  margin-left: 6px;
+}
+
+.swatch {
+  display: grid;
+  width: 24px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+}
+
+.swatch::before {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px rgba(20, 28, 42, 0.12);
+  content: '';
+  transition: box-shadow 120ms var(--ease), transform 120ms var(--ease);
+}
+
+.swatch[data-color='white']::before {
+  box-shadow: inset 0 0 0 1px rgba(20, 28, 42, 0.28);
+}
+
+.swatch:hover::before {
+  transform: scale(1.12);
+}
+
+.swatch[aria-checked='true']::before {
+  box-shadow:
+    inset 0 0 0 1px rgba(20, 28, 42, 0.12),
+    0 0 0 2px var(--glass-raised),
+    0 0 0 3.5px var(--fg-2);
+}
+
+.swatch:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1.5px;
+}
+
 .toolDivider {
   width: 1px;
   height: 18px;
@@ -508,14 +558,6 @@
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: 0 12px 32px rgba(20, 28, 42, 0.14);
-}
-
-.topActions .menuList {
-  top: calc(100% + 6px);
-  right: 0;
-  bottom: auto;
-  left: auto;
-  min-width: 140px;
 }
 
 .menuOption {
@@ -704,4 +746,117 @@
   .lightbox {
     animation: none;
   }
+}
+
+.menu[data-picker] {
+  --spectrum: conic-gradient(red, #ff0, #0f0, cyan, blue, magenta, red);
+}
+
+.ringButton {
+  display: grid;
+  width: 24px;
+  height: 30px;
+  place-items: center;
+  border-radius: 7px;
+}
+
+.ring {
+  display: grid;
+  width: 17px;
+  height: 17px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--spectrum);
+}
+
+.ring::before {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--custom, white);
+  box-shadow: 0 0 0 1px white;
+  content: '';
+}
+
+.ring[data-selected] {
+  box-shadow: 0 0 0 2px white, 0 0 0 3px var(--fg-2);
+}
+
+.menu[data-picker] .menuList {
+  left: 50%;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.9);
+  transform: translateX(-50%);
+}
+
+@media (max-width: 420px) {
+  .menu[data-picker] .menuList {
+    right: 0;
+    left: auto;
+    transform: none;
+  }
+}
+
+.picker {
+  display: grid;
+  gap: 16px;
+  padding-bottom: 5px;
+}
+
+.wheel {
+  position: relative;
+  width: 154px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(rgb(0 0 0 / var(--shade)) 0 100%),
+    radial-gradient(circle closest-side, white, transparent), var(--spectrum);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.wheel:focus-within,
+.brightness:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.wheel span {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #0006, inset 0 0 0 1px #0002;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.brightness {
+  width: 100%;
+  height: 9px;
+  appearance: none;
+  border-radius: 9px;
+  accent-color: white;
+  cursor: pointer;
+}
+
+.brightness::-webkit-slider-thumb {
+  width: 15px;
+  height: 15px;
+  appearance: none;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 4px #0005;
+}
+
+.brightness::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  appearance: none;
+  border: 0;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 4px #0005;
 }

@@ -49,7 +49,8 @@ it('SUB-1, SUB-5 atomically admits two v3 jobs, replays once, and hashes the ori
   const jobs = db.select().from(generationJobs).all();
   expect(jobs).toHaveLength(2);
   expect(jobs.map(j => j.provider).sort()).toEqual(['openai', 'openrouter']);
-  const note = '标注说明：第 1 张图上画了编号标记，对应的修改要求如下。\n标记 1（点）：杯子 变红🥤\n标记 2（框选区域）：去掉这行文字\n标记 3（画笔圈出的区域）';
+  const note = '标注说明：第 1 张图上画了编号标记，对应的修改要求如下。\n标记 1（点）：杯子 变红🥤\n标记 2（框选区域）：去掉这行文字\n' +
+    '另有红色画笔涂鸦（没有编号），笔迹标出了要修改的位置；提示词提到某种颜色时，指的就是这种颜色的笔迹。';
   for (const job of jobs) {
     expect(job.sentPrompt).toBe(`第 1 张图是图3，是要修改的主图。\n\n${params.prompt}\n\n${note}`);
     expect(job.requestSnapshotVersion).toBe(3);
@@ -78,6 +79,10 @@ it('SUB-2..4 returns structured HTTP validation errors before admitting jobs', a
     { patch: { inputs: [] }, details: { field: 'annotations', reason: 'requires_main_image' } },
     { patch: { inputs: [await upload(4)] }, details: { field: 'annotations', reason: 'requires_main_image' } },
     { patch: { annotations: bad }, details: { annotationNumber: 3, field: 'strokes[0].points[1]', reason: 'out_of_range' } },
+    {
+      patch: { annotations: { version: 1 as const, items: [{ ...makeAnnotationSet().items[2], color: 'purple' as never }] } },
+      details: { annotationNumber: 1, field: 'color', reason: 'unknown_color' },
+    },
   ];
   for (const { patch, details } of cases) {
     const response = await post({ ...params, ...patch });

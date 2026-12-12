@@ -4,13 +4,14 @@ import * as React from 'react';
 
 import { useLocale } from '@/components/i18n/locale-provider';
 import type { InputImageRef } from '@/components/input-draft/draft-state';
-import type { Annotation } from '@/lib/image-edit/contract';
+import { markerNumbers, type Annotation, type MarkupColor } from '@/lib/image-edit/contract';
 import type { TranslationKey } from '@/lib/i18n';
 
 import {
+  addBrushStroke,
   annotationRoom,
-  brushStart,
   keepsAnnotation,
+  strokeTarget,
   withComment,
   type AnnotationHistoryAction,
 } from './annotation-history';
@@ -33,6 +34,7 @@ import {
   fractionToScreen,
   hitTest,
   placeBubble,
+  simplifyStroke,
   toFraction,
   type Fraction,
   type ImageSize,
@@ -47,6 +49,8 @@ export const BRUSH_STROKE_WIDTH = 0.008;
 const DRAG_THRESHOLD_PX = 4;
 const HIT_TOLERANCE_PX = 6;
 const BRUSH_STEP_PX = 2;
+/** Screen pixels a simplified stroke may stray from the drawn one. */
+const BRUSH_SIMPLIFY_PX = 0.75;
 
 type Pending = { item: Annotation; index: number | null; comment: string };
 
@@ -65,13 +69,14 @@ function ownsSpace(target: EventTarget | null): boolean {
 
 /**
  * The editor canvas: the current version, its markup and the two tools.
- * Comment: click for a point, drag for a box. Brush: strokes drawn before the
- * bubble closes form one annotation.
+ * Comment: click for a point, drag for a box, then write in the bubble. Brush:
+ * free drawing in the chosen colour, no bubble; every stroke is one undo step.
  */
 export function EditorCanvas({
   image,
   items,
   tool,
+  brushColor,
   enabled,
   view,
   insets,
@@ -79,13 +84,13 @@ export function EditorCanvas({
   shortcuts,
   commitRef,
   onViewChange,
-  onScaleChange,
   onAction,
   onLimit,
 }: {
   image: InputImageRef;
   items: readonly Annotation[];
   tool: EditorTool;
+  brushColor: MarkupColor;
   /** False when no selected model can follow annotations. */
   enabled: boolean;
   view: CanvasView;
@@ -97,7 +102,6 @@ export function EditorCanvas({
   /** Lets the editor save an open bubble before it submits, finishes or closes. */
   commitRef: React.MutableRefObject<(() => void) | null>;
   onViewChange: (view: CanvasView) => void;
-  onScaleChange: (scale: number) => void;
   onAction: (action: AnnotationHistoryAction) => void;
   onLimit: (message: TranslationKey) => void;
 }) {
@@ -134,10 +138,6 @@ export function EditorCanvas({
   }, []);
 
   const rect = size && area.width > 0 ? imageRect(view, size, area, insets) : null;
-
-  React.useEffect(() => {
-    if (size && area.width > 0) onScaleChange(viewScale(view, size, area, insets));
-  }, [area, insets, onScaleChange, size, view]);
 
   // Saves the open bubble. Points and boxes without a comment are dropped.
   const commit = React.useCallback(() => {
@@ -259,9 +259,7 @@ export function EditorCanvas({
       return;
     }
     if (event.button !== 0) return;
-    const current = pendingRef.current;
-    const extendsBrush = tool === 'brush' && current?.item.kind === 'brush' && current.index === null;
-    if (current && !extendsBrush) {
+    if (pendingRef.current) {
       // The first click away only closes the bubble.
       commit();
       return;
@@ -273,20 +271,8 @@ export function EditorCanvas({
       setGesture({ kind: 'comment', start: fraction, current: fraction, dragging: false, originX: point.x, originY: point.y });
       return;
     }
-    const tolerance = HIT_TOLERANCE_PX * (size.width / rect.width);
-    const start = brushStart({
-      extendsBrush,
-      strokes: current?.item.kind === 'brush' ? current.item.strokes.length : 0,
-      canAdd: annotationRoom(items).canAdd,
-      hit: hitTest(items, fraction, size, tolerance),
-    });
-    if (start === 'limit-strokes') return onLimit('editor.limitStrokes');
-    if (start === 'limit-items') return onLimit('editor.limitItems');
-    if (start === 'open-hit') {
-      const index = hitTest(items, fraction, size, tolerance)!;
-      setPending({ item: items[index]!, index, comment: items[index]!.comment ?? '' });
-      return;
-    }
+    if (strokeTarget(items, brushColor, BRUSH_STROKE_WIDTH) === 'full') return onLimit('editor.limitItems');
+    if (annotationRoom(items).points <= 0) return onLimit('editor.limitPoints');
     setGesture({ kind: 'brush', points: appendStrokePoint([], fraction, 0, 1) });
   };
 
@@ -330,33 +316,13 @@ export function EditorCanvas({
   };
 
   const finishStroke = (points: number[]) => {
-    if (!size || points.length < 2) return;
-    // A tap with the brush on an existing mark opens it instead of painting a dot.
-    if (points.length === 2 && !pendingRef.current) {
-      const hit = hitTest(items, { x: points[0]!, y: points[1]! }, size, HIT_TOLERANCE_PX * (size.width / rect!.width));
-      if (hit !== null) {
-        const item = items[hit]!;
-        setPending({ item, index: hit, comment: item.comment ?? '' });
-        return;
-      }
-    }
-    const current = pendingRef.current;
-    const brush = current?.item.kind === 'brush' && current.index === null ? current : null;
-    const room = annotationRoom(items).points - (brush?.item.kind === 'brush'
-      ? brush.item.strokes.reduce((sum, stroke) => sum + stroke.points.length / 2, 0)
-      : 0);
+    if (!size || !rect || points.length < 2) return;
+    const simplified = simplifyStroke(points, BRUSH_SIMPLIFY_PX / rect.width, size.width / size.height);
+    const room = annotationRoom(items).points;
     if (room <= 0) return onLimit('editor.limitPoints');
-    const stroke = { points: points.slice(0, room * 2) };
-    if (stroke.points.length < points.length) onLimit('editor.limitPoints');
-    if (brush && brush.item.kind === 'brush') {
-      setPending({ ...brush, item: { ...brush.item, strokes: [...brush.item.strokes, stroke] } });
-      return;
-    }
-    setPending({
-      item: { kind: 'brush', strokeWidth: BRUSH_STROKE_WIDTH, strokes: [stroke] },
-      index: null,
-      comment: '',
-    });
+    const stroke = { points: simplified.slice(0, room * 2) };
+    if (stroke.points.length < simplified.length) onLimit('editor.limitPoints');
+    onAction({ type: 'stroke', stroke, color: brushColor, strokeWidth: BRUSH_STROKE_WIDTH });
   };
 
   const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -371,7 +337,7 @@ export function EditorCanvas({
 
   // What the overlay shows: committed marks, the open bubble's mark and the live gesture.
   const shown = React.useMemo(() => {
-    const list = [...items];
+    let list = [...items];
     if (pending) {
       if (pending.index === null) list.push(pending.item);
       else list[pending.index] = pending.item;
@@ -381,18 +347,13 @@ export function EditorCanvas({
       if (box) list.push({ kind: 'box', ...box, comment: '' });
     }
     if (gesture?.kind === 'brush') {
-      const stroke = { points: gesture.points };
-      const last = list.at(-1);
-      if (pending?.index === null && last?.kind === 'brush') {
-        list[list.length - 1] = { ...last, strokes: [...last.strokes, stroke] };
-      } else {
-        list.push({ kind: 'brush', strokeWidth: BRUSH_STROKE_WIDTH, strokes: [stroke] });
-      }
+      list = addBrushStroke(list, { points: gesture.points }, brushColor, BRUSH_STROKE_WIDTH);
     }
     return list;
-  }, [gesture, items, pending]);
+  }, [brushColor, gesture, items, pending]);
 
-  const bubbleNumber = pending ? (pending.index ?? items.length) + 1 : 0;
+  // The bubble shows the number its mark's badge shows.
+  const bubbleNumber = pending ? markerNumbers(shown)[pending.index ?? items.length] ?? 0 : 0;
   const bubblePosition = pending && rect
     ? placeBubble(
         fractionToScreen(annotationAnchor(pending.item), rect),
@@ -419,7 +380,7 @@ export function EditorCanvas({
       onPointerUp={onPointerUp}
       onPointerCancel={() => setGesture(null)}
       // While a bubble is open, clicks on the canvas keep typing focus in it;
-      // the press itself decides whether to close it or add a brush stroke.
+      // the pointer handler decides whether to close it.
       onMouseDown={(event) => {
         if (pendingRef.current && !bubbleRef.current?.contains(event.target as Node)) event.preventDefault();
       }}
@@ -449,7 +410,6 @@ export function EditorCanvas({
       {pending && bubblePosition ? (
         <CommentBubble
           number={bubbleNumber}
-          focusKey={pending.item.kind === 'brush' ? pending.item.strokes.length : 0}
           value={pending.comment}
           maxLength={annotationRoom(items, pending.index).comment}
           position={bubblePosition}

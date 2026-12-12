@@ -50,6 +50,18 @@ describe('annotation validation', () => {
     rejects(set({ ...brush, comment: 1 }), 'comment', 1);
   });
 
+  it('VAL-8 keeps known brush colours, rejects anything else and leaves colourless brushes as they were', () => {
+    for (const color of ['red', 'orange', 'blue', 'green', 'black', 'white'] as const) {
+      expect(validateAnnotations(set({ ...brush, color }))).toEqual(set({ ...brush, color }));
+    }
+    expect(validateAnnotations(set(brush))?.items[0]).not.toHaveProperty('color');
+    expect(validateAnnotations(set({ ...brush, color: '#eC489a' }))?.items[0]).toMatchObject({ color: '#EC489A' });
+    for (const color of ['purple', '#fff', '#112233ff', 'abcdef', '#0gg000', '#123456 ', '#123456\n', 'Red', '', '__proto__', 'toString', null, 1, ['red']]) {
+      rejects(set(point, { ...brush, color }), 'color', 2);
+    }
+    rejects(set({ ...point, color: 'red' }), 'items.color', 1);
+  });
+
   it('VAL-5 rejects oversized lists before reading an element or copying earlier coordinate arrays', () => {
     function unreadable(length: number): unknown[] {
       const array = new Array(length);

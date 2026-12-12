@@ -84,11 +84,6 @@ export function panBy(
   return { fit: false, scale, panX: panX + dx, panY: panY + dy };
 }
 
-/** Centred at a given scale, e.g. "100%". */
-export function centeredAt(scale: number): CanvasView {
-  return { fit: false, scale: Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale)), panX: 0, panY: 0 };
-}
-
 /**
  * Pinch (ctrl + wheel), ⌘ + wheel and mouse wheels zoom; trackpad scrolling
  * pans. A mouse notch arrives as lines or as one large whole-number step.

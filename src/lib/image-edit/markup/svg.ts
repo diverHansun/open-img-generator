@@ -1,5 +1,5 @@
-import type { AnnotationSet, BrushStroke } from '../contract';
-import { badgeCenter, coordinatePixel, DIGIT_PATHS, MARKUP_STYLE as style } from '../style';
+import { markerNumbers, type AnnotationSet, type BrushStroke } from '../contract';
+import { badgeCenter, brushPaint, coordinatePixel, DIGIT_PATHS, MARKUP_STYLE as style } from '../style';
 
 export type ImageDimensions = { width: number; height: number };
 
@@ -7,9 +7,12 @@ function circle(x: number, y: number, radius: number, paint: string) {
   return `<circle cx="${x}" cy="${y}" r="${radius}" ${paint}/>`;
 }
 
-function outlined(shape: string, weight: number, outline: number) {
-  return `${shape} stroke="${style.outline}" stroke-width="${weight + 2 * outline}"/>` +
-    `${shape} stroke="${style.color}" stroke-width="${weight}"/>`;
+type Paint = { stroke: string; outline: string };
+const MARK_PAINT: Paint = { stroke: style.color, outline: style.outline };
+
+function outlined(shape: string, weight: number, outline: number, paint: Paint = MARK_PAINT) {
+  return `${shape} stroke="${paint.outline}" stroke-width="${weight + 2 * outline}"/>` +
+    `${shape} stroke="${paint.stroke}" stroke-width="${weight}"/>`;
 }
 
 function pointMarker(x: number, y: number, radius: number, outline: number) {
@@ -53,6 +56,7 @@ export function buildMarkupSvg({ items }: AnnotationSet, size: ImageDimensions):
   const offset = pointRadius + radius + outline + style.badgeGap;
   const shapes: string[] = [];
   const badges: string[] = [];
+  const numbers = markerNumbers(items);
 
   for (const [index, item] of items.entries()) {
     const x = coordinatePixel(item.kind === 'brush' ? item.strokes[0].points[0] : item.x, width);
@@ -64,19 +68,27 @@ export function buildMarkupSvg({ items }: AnnotationSet, size: ImageDimensions):
       case 'box': {
         const w = coordinatePixel(item.x + item.width, width) - x;
         const h = coordinatePixel(item.y + item.height, height) - y;
-        shapes.push(outlined(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none"`, line, outline));
+        const rect = `<rect x="${x}" y="${y}" width="${w}" height="${h}"`;
+        shapes.push(
+          `${rect} fill="${style.color}" fill-opacity="${style.boxFillOpacity}"/>`,
+          outlined(`${rect} fill="none"`, line, outline),
+        );
         break;
       }
       case 'brush': {
         const path = item.strokes.map(stroke => brushPath(stroke, size)).join('');
-        shapes.push(`<g opacity="${style.brushOpacity}" fill="none" stroke-linecap="round" stroke-linejoin="round">`,
-          outlined(`<path d="${path}"`, item.strokeWidth * width, outline), '</g>');
+        const paint = brushPaint(item.color);
+        shapes.push(`<g opacity="${paint.opacity}" fill="none" stroke-linecap="round" stroke-linejoin="round">`,
+          outlined(`<path d="${path}"`, item.strokeWidth * width, outline, paint), '</g>');
         break;
       }
     }
+    // A plain brush doodle is only its strokes; everything else gets its number.
+    const number = numbers[index];
+    if (number === null) continue;
     const cx = badgeCenter(x, width, radius + outline / 2, offset);
     const cy = badgeCenter(y, height, radius + outline / 2, -offset);
-    badges.push(badge(index + 1, cx, cy, radius, outline));
+    badges.push(badge(number, cx, cy, radius, outline));
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${shapes.join('')}${badges.join('')}</svg>`;
 }

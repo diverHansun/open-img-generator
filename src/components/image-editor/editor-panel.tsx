@@ -18,8 +18,11 @@ import type { AvailableModelTarget } from '@/components/generate/generate-state'
 import { qualityOptions } from '@/components/generate/generate-state';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { Button } from '@/components/ui/button';
+import { isHexColor, MARKUP_COLORS, type MarkupColor, type PresetColor } from '@/lib/image-edit/contract';
 import type { TranslationKey } from '@/lib/i18n';
 
+import { ColorWheel } from './color-wheel';
+import { focusLeavesBubble } from './comment-bubble';
 import type { EditorTool } from './editor-canvas';
 import styles from './image-editor.module.css';
 
@@ -39,17 +42,31 @@ function modelKey(model: AvailableModelTarget): string {
   return model.target.provider + ':' + model.target.model;
 }
 
+export function handleMenuEscape(
+  event: Pick<KeyboardEvent, 'key' | 'preventDefault' | 'stopPropagation'>,
+  picker: Pick<HTMLElement, 'contains' | 'querySelector'> | null,
+  close: () => void,
+) {
+  if (event.key !== 'Escape') return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (picker?.contains(document.activeElement)) picker.querySelector('button')?.focus();
+  close();
+}
+
 /** A plain dropdown: one trigger, one list, closes on a click outside or Escape. */
 export function PanelMenu({
   label,
   trigger,
   children,
   icon = false,
+  picker = false,
 }: {
   label: string;
   trigger: React.ReactNode;
   children: (close: () => void) => React.ReactNode;
   icon?: boolean;
+  picker?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement>(null);
@@ -58,32 +75,42 @@ export function PanelMenu({
     const onPointerDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      handleMenuEscape(event, picker ? rootRef.current : null, () => setOpen(false));
+    };
     document.addEventListener('pointerdown', onPointerDown, true);
-    return () => document.removeEventListener('pointerdown', onPointerDown, true);
-  }, [open]);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [open, picker]);
   return (
     <div
       ref={rootRef}
       className={styles.menu}
-      data-editor-popover={open || undefined}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && open) {
-          event.stopPropagation();
-          setOpen(false);
-        }
+      data-picker={picker || undefined}
+      onBlur={(event) => {
+        if (picker && focusLeavesBubble(event.currentTarget, event.relatedTarget)) setOpen(false);
       }}
+      data-editor-popover={open || undefined}
     >
       <button
         type="button"
-        className={icon ? styles.iconButton : styles.menuTrigger}
+        className={picker ? styles.ringButton : icon ? styles.iconButton : styles.menuTrigger}
         aria-label={label}
-        title={icon ? label : undefined}
+        title={icon || picker ? label : undefined}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
         {trigger}
       </button>
-      {open ? <div className={styles.menuList}>{children(() => setOpen(false))}</div> : null}
+      {/* Keep clicks on picker padding from focusing the surrounding dialog. */}
+      {open ? (
+        <div className={styles.menuList} tabIndex={picker ? -1 : undefined}>
+          {children(() => setOpen(false))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -117,9 +144,27 @@ export function MenuOption({
   );
 }
 
+const colors = Object.keys(MARKUP_COLORS) as PresetColor[];
+
+export function adjacentBrushColor(color: PresetColor, key: string): PresetColor | undefined {
+  const index = colors.indexOf(color);
+  if (key === 'ArrowRight' || key === 'ArrowDown') return colors[(index + 1) % colors.length];
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return colors[(index + colors.length - 1) % colors.length];
+}
+
+const COLOR_LABELS: Record<PresetColor, TranslationKey> = {
+  red: 'editor.color.red',
+  orange: 'editor.color.orange',
+  blue: 'editor.color.blue',
+  green: 'editor.color.green',
+  black: 'editor.color.black',
+  white: 'editor.color.white',
+};
+
 export type EditorPanelProps = {
   showDone: boolean;
   tool: EditorTool;
+  brushColor: MarkupColor;
   toolsEnabled: boolean;
   showHint: boolean;
   canUndo: boolean;
@@ -140,6 +185,7 @@ export type EditorPanelProps = {
   error: string | null;
   submitting: boolean;
   onToolChange: (tool: EditorTool) => void;
+  onBrushColorChange: (color: MarkupColor) => void;
   onUndo: () => void;
   onRedo: () => void;
   onClear: () => void;
@@ -156,6 +202,7 @@ export type EditorPanelProps = {
 /** The editor's one frosted panel: tools, references with the prompt, models and Generate. */
 export function EditorPanel(props: EditorPanelProps) {
   const { t } = useLocale();
+  const custom = isHexColor(props.brushColor);
   const reasonId = React.useId();
   const promptRef = React.useRef<HTMLTextAreaElement>(null);
   const selected = props.models.filter((model) => props.selectedKeys.has(modelKey(model)));
@@ -198,6 +245,47 @@ export function EditorPanel(props: EditorPanelProps) {
             </button>
           );
         })}
+        {props.toolsEnabled && props.tool === 'brush' ? (
+          <>
+            <div className={styles.swatches} role="radiogroup" aria-label={t('editor.brushColor')}>
+              {colors.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  role="radio"
+                  className={styles.swatch}
+                  aria-checked={props.brushColor === color}
+                  aria-label={t(COLOR_LABELS[color])}
+                  title={t(COLOR_LABELS[color])}
+                  data-color={color}
+                  style={{ '--swatch': MARKUP_COLORS[color] } as React.CSSProperties}
+                  tabIndex={props.brushColor === color || (custom && color === 'red') ? 0 : -1}
+                  onKeyDown={(event) => {
+                    const next = adjacentBrushColor(color, event.key);
+                    if (!next) return;
+                    event.preventDefault();
+                    props.onBrushColorChange(next);
+                    event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-color="${next}"]`)?.focus();
+                  }}
+                  onClick={() => props.onBrushColorChange(color)}
+                />
+              ))}
+            </div>
+            <PanelMenu
+              picker
+              label={t('editor.color.custom')}
+              trigger={
+                <span
+                  className={styles.ring}
+                  data-selected={custom || undefined}
+                  style={custom ? { '--custom': props.brushColor } as React.CSSProperties : undefined}
+                />
+              }
+            >
+              {() => <ColorWheel color={props.brushColor} onChange={props.onBrushColorChange} />}
+            </PanelMenu>
+          </>
+        ) : null}
         <span className={styles.toolDivider} aria-hidden="true" />
         <button type="button" className={styles.iconButton} aria-label={t('editor.undo')} title={t('editor.undo')} disabled={!props.canUndo} onClick={props.onUndo}>
           <Undo2 aria-hidden="true" />
@@ -208,8 +296,8 @@ export function EditorPanel(props: EditorPanelProps) {
         <button type="button" className={styles.iconButton} aria-label={t('editor.clear')} title={t('editor.clear')} disabled={!props.canClear} onClick={props.onClear}>
           <Trash2 aria-hidden="true" />
         </button>
-        {props.toolsEnabled && props.showHint && props.tool === 'comment' ? (
-          <span className={styles.toolHint}>{t('editor.commentHint')}</span>
+        {props.toolsEnabled && props.showHint ? (
+          <span className={styles.toolHint}>{t(props.tool === 'comment' ? 'editor.commentHint' : 'editor.brushHint')}</span>
         ) : null}
         <span className={styles.panelSpacer} />
         {!props.toolsEnabled ? <span className={styles.toolHint}>{t('editor.toolsUnsupported')}</span> : null}

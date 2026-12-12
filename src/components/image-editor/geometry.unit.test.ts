@@ -8,6 +8,7 @@ import {
   boxFromDrag,
   hitTest,
   placeBubble,
+  simplifyStroke,
   popoverPosition,
   roundFraction,
   toFraction,
@@ -43,11 +44,21 @@ describe('editor geometry', () => {
     expect(points).toEqual([0.1, 0.1, 0.2, 0.1]);
   });
 
-  it('hits points, box outlines, brush strokes and badges, topmost first', () => {
+  it('simplifies a freehand stroke within the tolerance and keeps its corners', () => {
+    // A straight run of 101 points, then a corner and another straight run.
+    const line = Array.from({ length: 101 }, (_, i) => [0.1 + i * 0.004, 0.2]).flat();
+    const corner = Array.from({ length: 50 }, (_, i) => [0.5, 0.2 + (i + 1) * 0.004]).flat();
+    expect(simplifyStroke([...line, ...corner], 0.001, 2)).toEqual([0.1, 0.2, 0.5, 0.2, 0.5, 0.4]);
+    // A wobble bigger than the tolerance survives.
+    expect(simplifyStroke([0, 0, 0.5, 0.01, 1, 0], 0.001, 1)).toEqual([0, 0, 0.5, 0.01, 1, 0]);
+    expect(simplifyStroke([0.3, 0.3], 0.001, 1)).toEqual([0.3, 0.3]);
+  });
+
+  it('hits points, box outlines, commented brush strokes and badges, topmost first', () => {
     const items: Annotation[] = [
       { kind: 'box', x: 0.1, y: 0.1, width: 0.5, height: 0.6, comment: 'box' },
       { kind: 'point', x: 0.3, y: 0.3, comment: 'point' },
-      { kind: 'brush', strokeWidth: 0.01, strokes: [{ points: [0.7, 0.8, 0.9, 0.8] }] },
+      { kind: 'brush', strokeWidth: 0.01, strokes: [{ points: [0.7, 0.8, 0.9, 0.8] }], comment: 'old' },
     ];
     expect(hitTest(items, { x: 0.3, y: 0.3 }, size, 2)).toBe(1);
     expect(hitTest(items, { x: 0.1, y: 0.4 }, size, 2)).toBe(0);
@@ -55,6 +66,11 @@ describe('editor geometry', () => {
     expect(hitTest(items, { x: 0.45, y: 0.55 }, size, 2)).toBeNull();
     expect(hitTest(items, { x: 0.8, y: 0.8 }, size, 2)).toBe(2);
     expect(hitTest(items, { x: 0.95, y: 0.1 }, size, 2)).toBeNull();
+  });
+
+  it('lets a comment land on a plain brush doodle instead of selecting it', () => {
+    const doodle: Annotation = { kind: 'brush', strokeWidth: 0.01, color: 'blue', strokes: [{ points: [0.7, 0.8, 0.9, 0.8] }] };
+    expect(hitTest([doodle], { x: 0.8, y: 0.8 }, size, 2)).toBeNull();
   });
 
   it('anchors bubbles under a mark and keeps them inside the visible area', () => {
