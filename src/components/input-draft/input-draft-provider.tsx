@@ -47,7 +47,8 @@ export type InputDraftContextValue = Readonly<{
   removeImage: (key: string) => void;
   setMain: (key: string | null) => void;
   setAnnotations: (annotations: Annotation[]) => void;
-  markUnavailable: (number: number) => void;
+  /** Marks the card holding this stored image as unavailable (a 400 on one input). */
+  markUnavailable: (imageId: string) => void;
   setImageModels: (keys: string[]) => void;
   /** Ends a card highlight; a newer highlight (another nonce) stays. */
   clearFlash: (nonce: number) => void;
@@ -259,7 +260,7 @@ export function InputDraftProvider({
     [],
   );
   const markUnavailable = React.useCallback(
-    (number: number) => dispatch({ type: 'mark-unavailable', number }),
+    (imageId: string) => dispatch({ type: 'mark-unavailable', imageId }),
     [],
   );
   const setImageModels = React.useCallback(

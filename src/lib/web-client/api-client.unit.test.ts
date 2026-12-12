@@ -420,6 +420,23 @@ describe('web API client', () => {
     });
   });
 
+  it('renames a project with a JSON PATCH to its encoded path', async () => {
+    const renamed = {
+      id: 'project/one',
+      title: 'Renamed',
+      createdAt: '2026-07-16T00:00:00.000Z',
+      updatedAt: '2026-07-16T01:00:00.000Z',
+    };
+    const fetcher = vi.fn().mockResolvedValue(Response.json(renamed));
+    const client = createApiClient(fetcher as typeof fetch);
+
+    await expect(client.updateProject('project/one', 'Renamed')).resolves.toEqual(renamed);
+    const [url, init] = fetcher.mock.calls[0]!;
+    expect(url).toBe('/api/projects/project%2Fone');
+    expect(init).toMatchObject({ method: 'PATCH' });
+    expect(JSON.parse(init.body as string)).toEqual({ title: 'Renamed' });
+  });
+
   it('sends an explicit JSON body when deleting a generation', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     const client = createApiClient(fetcher as typeof fetch);

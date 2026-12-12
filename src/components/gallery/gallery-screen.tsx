@@ -12,6 +12,7 @@ import { GeneratedImageActions } from '@/components/dialogs/generated-image-acti
 import { ImagePreviewDialog } from '@/components/dialogs/image-preview-dialog';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { PageHeader } from '@/components/shell/page-header';
+import { useWorkspace } from '@/components/shell/workspace-shell';
 import {
   favoriteErrorNotice,
   favoriteSaveErrorNotice,
@@ -75,6 +76,7 @@ type ActiveDialog =
   | {
       kind: 'generation';
       generationId: string;
+      projectId: string;
       projectTitle: string;
       returnFocus: HTMLElement | null;
     };
@@ -106,6 +108,11 @@ export function GalleryScreen({ projectId }: { projectId: string }) {
   const searchParams = useSearchParams();
   const { t } = useLocale();
   const { showWorkspaceNotice } = useWorkspaceNotices();
+  const { project: workspace } = useWorkspace();
+  // Loaded rows keep the title they were fetched with; the open workspace may
+  // have been renamed since, so its live name wins.
+  const liveProjectTitle = (id: string, fetched: string) =>
+    id === workspace.id ? workspace.title : fetched;
   const parsed = parseGalleryFilters(
     searchParams.get('workspace'),
     searchParams.get('provider'),
@@ -274,6 +281,7 @@ export function GalleryScreen({ projectId }: { projectId: string }) {
     setActiveDialog({
       kind: 'generation',
       generationId: activeDialog.item.generationId,
+      projectId: activeDialog.item.projectId,
       projectTitle: activeDialog.item.projectTitle,
       returnFocus: activeDialog.returnFocus,
     });
@@ -555,7 +563,7 @@ export function GalleryScreen({ projectId }: { projectId: string }) {
                 ) : null}
                 {options.projects.map((entry) => (
                   <option key={entry.project.id} value={entry.project.id}>
-                    {entry.project.title}
+                    {liveProjectTitle(entry.project.id, entry.project.title)}
                   </option>
                 ))}
               </select>
@@ -688,6 +696,7 @@ export function GalleryScreen({ projectId }: { projectId: string }) {
                         ? {
                             kind: 'generation',
                             generationId: item.generationId,
+                            projectId: item.projectId,
                             projectTitle: item.projectTitle,
                             returnFocus,
                           }
@@ -734,7 +743,10 @@ export function GalleryScreen({ projectId }: { projectId: string }) {
             height: activeDialog.item.height,
           }}
           prompt={activeDialog.item.prompt}
-          projectTitle={activeDialog.item.projectTitle}
+          projectTitle={liveProjectTitle(
+            activeDialog.item.projectId,
+            activeDialog.item.projectTitle,
+          )}
           provider={activeDialog.item.provider}
           model={activeDialog.item.model}
           favoritedAt={activeDialog.item.favoritedAt}
@@ -773,7 +785,7 @@ export function GalleryScreen({ projectId }: { projectId: string }) {
           onOpenChange={(open) => {
             if (!open) setActiveDialog(null);
           }}
-          projectTitle={activeDialog.projectTitle}
+          projectTitle={liveProjectTitle(activeDialog.projectId, activeDialog.projectTitle)}
           returnFocus={activeDialog.returnFocus}
           onFavoriteChange={applyDetailFavorite}
         />

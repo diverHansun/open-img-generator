@@ -48,9 +48,49 @@ describe('input file checks', () => {
 });
 
 describe('input draft', () => {
-  it('numbers images in insertion order and never reuses a number', () => {
+  const numbers = (draft: InputDraft) => draft.images.map((image) => [image.key, image.number]);
+
+  it('numbers images 1..N by their place in the prompt box', () => {
+    expect(numbers(run(...upload('a')))).toEqual([['a', 1]]);
+    expect(numbers(run(...upload('a'), ...upload('b')))).toEqual([['a', 1], ['b', 2]]);
+  });
+
+  it('renumbers the remaining images after a removal and appends new ones at N', () => {
     const draft = run(...upload('a'), ...upload('b'), { type: 'remove', key: 'a' }, ...upload('c'));
-    expect(draft.images.map((image) => image.number)).toEqual([2, 3]);
+    expect(numbers(draft)).toEqual([['b', 1], ['c', 2]]);
+
+    const middle = run(...upload('a'), ...upload('b'), ...upload('c'), { type: 'remove', key: 'b' });
+    expect(numbers(middle)).toEqual([['a', 1], ['c', 2]]);
+    expect(draftInputs(middle).map((input) => input.number)).toEqual([1, 2]);
+
+    expect(numbers(run(...upload('a'), { type: 'remove', key: 'a' }, ...upload('b')))).toEqual([['b', 1]]);
+  });
+
+  it('closes the gap when a rejected upload card is removed', () => {
+    const draft = run(
+      ...upload('a'),
+      { type: 'add-upload', key: 'big', previewUrl: 'blob:big', fileName: 'big.png' },
+      ...upload('c'),
+      { type: 'remove', key: 'big' },
+    );
+    expect(numbers(draft)).toEqual([['a', 1], ['c', 2]]);
+  });
+
+  it('keeps the main image role while its number follows its new place', () => {
+    let draft = run(...upload('a'), ...upload('b'), ...upload('c'), { type: 'set-main', key: 'b' });
+    draft = inputDraftReducer(draft, { type: 'set-annotations', annotations: [point] });
+
+    const afterFirst = inputDraftReducer(draft, { type: 'remove', key: 'a' });
+    expect(afterFirst.mainKey).toBe('b');
+    expect(afterFirst.annotations).toEqual([point]);
+    expect(draftInputs(afterFirst)).toEqual([
+      { number: 1, role: 'main', source: 'uploaded', id: 'u-b' },
+      { number: 2, role: 'reference', source: 'uploaded', id: 'u-c' },
+    ]);
+
+    // A main image at the end moves up as references before it leave.
+    const last = run(...upload('a'), ...upload('b'), { type: 'set-main', key: 'b' }, { type: 'remove', key: 'a' });
+    expect(draftInputs(last)).toEqual([{ number: 1, role: 'main', source: 'uploaded', id: 'u-b' }]);
   });
 
   it('keeps the main image in place and moves annotations only with it', () => {
@@ -102,7 +142,21 @@ describe('input draft', () => {
     });
   });
 
-  it('swaps an image for a new version without changing its number or role', () => {
+  it('swaps an image for a new version without changing its place, number or role', () => {
+    const middle = inputDraftReducer(
+      run(...upload('a'), ...upload('b'), ...upload('c'), { type: 'set-main', key: 'b' }),
+      {
+        type: 'replace-image',
+        key: 'b',
+        image: { id: 'img-8', url: '/api/images/img-8', width: 2, height: 2, source: 'generated' },
+      },
+    );
+    expect(draftInputs(middle).map((input) => [input.number, input.role, input.id])).toEqual([
+      [1, 'reference', 'u-a'],
+      [2, 'main', 'img-8'],
+      [3, 'reference', 'u-c'],
+    ]);
+
     let draft = run(...upload('a'), { type: 'set-main', key: 'a' });
     draft = inputDraftReducer(draft, {
       type: 'replace-image',
@@ -121,10 +175,19 @@ describe('input draft', () => {
     expect(draft.images[0]?.previewUrl).toBe('/api/uploads/u-a');
   });
 
-  it('marks the card the server rejected by number', () => {
-    const draft = run(...upload('a'), ...upload('b'), { type: 'mark-unavailable', number: 2 });
+  it('marks the card the server rejected by its stored image id', () => {
+    const draft = run(...upload('a'), ...upload('b'), { type: 'mark-unavailable', imageId: 'u-b' });
     expect(draft.images.map((image) => image.status)).toEqual(['ready', 'unavailable']);
     expect(inputBlocker(draft, 4)).toEqual({ reason: 'failed' });
+
+    // Removed and renumbered while the request was out: the same card is still found.
+    const moved = run(
+      ...upload('a'),
+      ...upload('b'),
+      { type: 'remove', key: 'a' },
+      { type: 'mark-unavailable', imageId: 'u-b' },
+    );
+    expect(moved.images.map((image) => [image.number, image.status])).toEqual([[1, 'unavailable']]);
   });
 
   it('explains why image-to-image cannot run yet', () => {

@@ -108,6 +108,26 @@ it('admits once, retains queued files, sends one ordered Seedream payload, and e
   expect((await (await post(body)).json()).replayed).toBe(true);
 });
 
+it('keeps contiguous 1..N numbers from the prompt box through admission, role note, detail and errors', async () => {
+  // The prompt box renumbers after a removal, so a main image in the middle arrives as 图2 of 1..3.
+  const ref1 = await upload(1);
+  const main = await upload(2, 'main');
+  const ref3 = await upload(3);
+  const { id } = await (await post(payload([ref1, main, ref3]))).json();
+  const admitted = await view(id);
+  expect(admitted.inputs.map((i: { number: number; role: string }) => [i.number, i.role])).toEqual([
+    [1, 'reference'], [2, 'main'], [3, 'reference'],
+  ]);
+  expect(admitted.jobs[0].sentPrompt).toBe('第 1 张图是图2，是要修改的主图；第 2–3 张图依次是图1、图3，是参考图。\n\n画星空');
+  expect(JSON.parse(job(id).requestSnapshot!).inputs).toEqual([main, ref1, ref3]);
+
+  // A rejected input is named by the number it was sent with.
+  const missing = { ...ref3, id: randomUUID() };
+  const rejected = await post(payload([ref1, { ...main, role: 'reference' }, missing]));
+  expect(rejected.status).toBe(400);
+  expect((await rejected.json()).error.details).toMatchObject({ inputNumber: 3 });
+});
+
 it('pre-reads a generated main with missing dimensions, preserves original rows and fits each target', async () => {
   const main = await upload(1, 'main', png);
   const file = storedUpload(main.id).storagePath!;

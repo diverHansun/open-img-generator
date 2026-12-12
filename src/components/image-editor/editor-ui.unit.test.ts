@@ -115,6 +115,20 @@ describe('editor panel', () => {
     expect(html).toContain('aria-label="移除图1"');
   });
 
+  it('marks a reference the server rejected the way its prompt-box card is marked', () => {
+    const html = panel({
+      showDone: true,
+      references: [
+        { key: 'a', number: 1, url: 'blob:a', unavailable: true },
+        { key: 'b', number: 2, url: 'blob:b' },
+      ],
+    });
+    expect(html.match(/data-status="unavailable"/g)).toHaveLength(1);
+    expect(html).toContain('title="图1 已不可用，请移除或换一张"');
+    expect(html.match(/>!</g)).toHaveLength(1);
+    expect(html).not.toContain('图2 已不可用');
+  });
+
   it('greys the tools with one short reason when no selected model can follow annotations', () => {
     const html = panel({ toolsEnabled: false });
     expect(html).toContain('所选模型不支持标注');

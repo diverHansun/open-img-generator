@@ -474,6 +474,26 @@
   height: 100%;
   border-radius: var(--radius-sm);
   object-fit: cover;
+  transition: opacity 160ms var(--ease);
+}
+
+/* Rejected by the server: dimmed with a thin red edge and the prompt box's "!". */
+.reference[data-status='unavailable'] img {
+  opacity: 0.42;
+  outline: 1.5px solid var(--red);
+  outline-offset: -1.5px;
+}
+
+.referenceFail {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--red);
+  font-size: 16px;
+  font-weight: 700;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
 }
 
 .referenceNumber {

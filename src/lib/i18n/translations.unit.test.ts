@@ -15,4 +15,10 @@ describe('interface translations', () => {
   it('never calls an image 原图: the interface only says 主图 and 参考图', () => {
     expect(Object.entries(zhCN).filter(([, message]) => message.includes('原图'))).toEqual([]);
   });
+
+  it('prompts for a workspace name without an example title', () => {
+    expect(zhCN['home.namePlaceholder']).toBe('输入工作区名称');
+    expect(en['home.namePlaceholder']).toBe('Name your workspace');
+    expect(zhCN['home.namePlaceholder']).not.toContain('例如');
+  });
 });

@@ -29,6 +29,9 @@ export const commonZhCN = {
   'workspace.loading': '正在加载工作区',
   'workspace.notFound': '工作区不存在或暂时无法访问。',
   'workspace.backHome': '返回工作区列表',
+  'workspace.rename': '重命名工作区',
+  'workspace.nameRequired': '工作区名称不能为空',
+  'workspace.renameError': '重命名失败，请稍后重试',
 } as const;
 
 export const commonEn: Record<keyof typeof commonZhCN, string> = {
@@ -62,4 +65,7 @@ export const commonEn: Record<keyof typeof commonZhCN, string> = {
   'workspace.loading': 'Loading workspace',
   'workspace.notFound': 'This workspace does not exist or cannot be reached.',
   'workspace.backHome': 'Back to workspaces',
+  'workspace.rename': 'Rename workspace',
+  'workspace.nameRequired': 'Workspace name cannot be empty',
+  'workspace.renameError': 'The workspace could not be renamed. Try again shortly.',
 };

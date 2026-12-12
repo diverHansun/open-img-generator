@@ -10,12 +10,18 @@ import {
 } from '../db';
 import { removeStoredFile } from '../storage';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
+import { PROJECT_TITLE_MAX_LENGTH, normalizeProjectTitle } from '../project-title';
 
+/** Create and rename share one rule: trimmed, non-empty, at most 160 chars. */
 function requireTitle(title: unknown): string {
-  if (typeof title !== 'string' || title.trim().length === 0) {
-    throw new ValidationError('Project title is required');
+  const normalized = normalizeProjectTitle(title);
+  if (normalized !== null) return normalized;
+  if (typeof title === 'string' && title.trim().length > PROJECT_TITLE_MAX_LENGTH) {
+    throw new ValidationError(
+      `Project title must be at most ${PROJECT_TITLE_MAX_LENGTH} characters`,
+    );
   }
-  return title.trim();
+  throw new ValidationError('Project title is required');
 }
 
 export function createProject(
@@ -51,9 +57,10 @@ export function updateProject(
   client: DbClient = db,
 ): Project {
   getProject(id, client);
+  const title = requireTitle(input.title);
   client
     .update(projects)
-    .set({ title: requireTitle(input.title), updatedAt: new Date().toISOString() })
+    .set({ title, updatedAt: new Date().toISOString() })
     .where(eq(projects.id, id))
     .run();
   return getProject(id, client);

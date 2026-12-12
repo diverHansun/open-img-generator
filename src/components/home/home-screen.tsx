@@ -8,6 +8,7 @@ import { ChevronRight, Image as ImageIcon, Plus } from 'lucide-react';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PROJECT_TITLE_MAX_LENGTH } from '@/lib/project-title';
 import { workspaceRoute } from '@/lib/routes';
 import {
   getBrowserWebClientRuntime,
@@ -94,7 +95,7 @@ export function HomeScreen() {
               value={title}
               placeholder={t('home.namePlaceholder')}
               onChange={(event) => setTitle(event.target.value)}
-              maxLength={160}
+              maxLength={PROJECT_TITLE_MAX_LENGTH}
             />
             <Button type="submit" disabled={!title.trim() || creating}>
               <Plus aria-hidden="true" />

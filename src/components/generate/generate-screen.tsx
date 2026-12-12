@@ -35,6 +35,8 @@ import {
   dispatchGenerateErrorAction,
   getGenerateErrorActionLabelKey,
   mapGenerateError,
+  pinInputImage,
+  withLiveInputNumber,
   type GenerateErrorAction,
   type GenerateErrorPresentation,
 } from './generate-error';
@@ -143,6 +145,14 @@ export function GenerateScreen({
   const [formError, setFormError] = React.useState<TranslationKey | null>(null);
   const [submissionError, setSubmissionError] =
     React.useState<GenerateErrorPresentation | null>(null);
+  // A rejected input is named by its number now; the error goes once its card does.
+  const liveSubmissionError = React.useMemo(
+    () => submissionError && withLiveInputNumber(submissionError, input.draft.images),
+    [input.draft.images, submissionError],
+  );
+  React.useEffect(() => {
+    if (submissionError && !liveSubmissionError) setSubmissionError(null);
+  }, [liveSubmissionError, submissionError]);
   const [sessionBusy, setSessionBusy] = React.useState(false);
   const [sessionError, setSessionError] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
@@ -560,8 +570,11 @@ export function GenerateScreen({
       });
     } catch (cause) {
       if (mounted.current && sequence === submissionSequence.current) {
-        const presentation = mapGenerateError(cause, 'submit', annotations?.items);
-        if (presentation.inputNumber !== undefined) input.markUnavailable(presentation.inputNumber);
+        const presentation = pinInputImage(
+          mapGenerateError(cause, 'submit', annotations?.items),
+          payload.inputs,
+        );
+        if (presentation.inputImageId) input.markUnavailable(presentation.inputImageId);
         setSubmissionError(presentation);
       }
     } finally {
@@ -752,7 +765,7 @@ export function GenerateScreen({
         seed={seed}
         negativePrompt={negativePrompt}
         formError={formError ? t(formError) : null}
-        submissionError={submissionError}
+        submissionError={liveSubmissionError}
         submitting={submitting}
         currentGenerationId={task.currentGenerationId}
         currentSnapshot={task.snapshot}
