@@ -78,18 +78,11 @@ try {
   if (!fs.existsSync(path.join(runtimeRoot, 'server.js'))) {
     throw new Error(`Prepared desktop runtime not found for ${arch}`);
   }
-  // The packaged runtime uses NODE_PATH because electron-builder excludes any
-  // extraResource directory literally named node_modules. Inside the checkout,
-  // normal parent lookup would find the repository's Node-ABI dependency before
-  // NODE_PATH. A temporary local alias makes this smoke exercise the prepared
-  // Electron-ABI dependency instead.
-  if (fs.existsSync(runtimeNodeModules)) {
-    throw new Error(`Unexpected prepared runtime path exists: ${runtimeNodeModules}`);
-  }
   if (fs.existsSync(runtimeEnvironmentFile)) {
     throw new Error(`Unexpected desktop runtime dotenv exists: ${runtimeEnvironmentFile}`);
   }
   if (!appCopy) {
+    // Match the node_modules location that electron-builder creates inside the app.
     fs.symlinkSync('runtime-modules', runtimeNodeModules, 'dir');
     createdRuntimeModuleAlias = true;
     fs.writeFileSync(
@@ -100,6 +93,9 @@ try {
     );
     createdRuntimeEnvironmentFile = true;
   }
+  if (!fs.statSync(runtimeNodeModules, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error(`Desktop runtime dependencies not found: ${runtimeNodeModules}`);
+  }
   const port = await availablePort();
   const authToken = crypto.randomBytes(32).toString('base64url');
   const baseEnvironment = { ...process.env };
@@ -109,7 +105,6 @@ try {
   const environment = {
     ...baseEnvironment,
     ELECTRON_RUN_AS_NODE: '1',
-    NODE_PATH: path.join(runtimeRoot, 'runtime-modules'),
     NODE_ENV: 'production',
     HOSTNAME: '127.0.0.1',
     PORT: String(port),
@@ -122,6 +117,7 @@ try {
     USER_CONFIG_ENCRYPTION_KEY: 'desktop-smoke-master-secret',
     NEXT_TELEMETRY_DISABLED: '1',
   };
+  delete environment.NODE_PATH;
   for (const provider of providerMetadataData) {
     environment[provider.credentialName] = '';
   }
@@ -134,8 +130,8 @@ try {
     bundle: true, platform: 'neutral', format: 'cjs', outfile: svgBuilder,
   });
   const sharpProbe = await run(electronExecutable, [
-    path.join(projectRoot, 'scripts/probe-sharp-runtime.cjs'), environment.NODE_PATH, arch, svgBuilder,
-  ], environment, temporaryRoot);
+    path.join(projectRoot, 'scripts/probe-sharp-runtime.cjs'), runtimeNodeModules, arch, svgBuilder,
+  ], environment);
   console.info(sharpProbe.trim());
   await run(
     electronExecutable,
@@ -180,7 +176,7 @@ try {
     headers: { Authorization: `Bearer ${authToken}` },
   });
   if (!health.ok) {
-    throw new Error(`Authenticated health failed with ${health.status}`);
+    throw new Error(`Authenticated health failed with ${health.status}: ${serverOutput}`);
   }
   const healthBody = await health.json();
   if (!Array.isArray(healthBody.enabledProviders) || healthBody.enabledProviders.length !== 0) {

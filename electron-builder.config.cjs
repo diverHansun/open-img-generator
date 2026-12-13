@@ -20,6 +20,13 @@ module.exports = {
     {
       from: path.resolve(__dirname, '.desktop-runtime', arch),
       to: 'app-runtime',
+      filter: ['**/*', '!runtime-modules/**'],
+    },
+    {
+      // Copy from a differently named source to avoid the builder's node_modules
+      // exclusions while giving the packaged runtime normal ESM and CJS lookup.
+      from: path.resolve(__dirname, '.desktop-runtime', arch, 'runtime-modules'),
+      to: 'app-runtime/node_modules',
       filter: ['**/*'],
     },
   ],

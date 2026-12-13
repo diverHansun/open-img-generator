@@ -134,7 +134,6 @@ export async function startLocalServer(
     : {
         ...options.environment,
         ELECTRON_RUN_AS_NODE: '1',
-        NODE_PATH: path.join(runtimeRoot, 'runtime-modules'),
       };
   const nodeExecutable = options.development ? 'node' : process.execPath;
   const migrationPath = path.join(
