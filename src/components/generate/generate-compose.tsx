@@ -142,14 +142,6 @@ export function GenerateCompose({
     ? getGenerateErrorActionLabelKey(submissionError.action)
     : null;
 
-  const selectedModels = React.useMemo(
-    () =>
-      models.filter((item) =>
-        selectedKeys.has(item.target.provider + ':' + item.target.model),
-      ),
-    [models, selectedKeys],
-  );
-
   const beginRename = React.useCallback(() => {
     if (!activeSession) return;
     setSessionDraft(activeSession.title ?? '');
@@ -406,19 +398,6 @@ export function GenerateCompose({
                 <ImageIcon aria-hidden="true" />
                 <strong>{t('generate.composeTitle')}</strong>
                 <p>{t('generate.description')}</p>
-                {selectedModels.length > 0 ? (
-                  <div className={styles.standbyChips}>
-                    {selectedModels.map((model) => (
-                      <span
-                        key={model.target.provider + ':' + model.target.model}
-                        className={styles.standbyChip}
-                      >
-                        <b>{model.displayName}</b>
-                        <small>{model.providerName}</small>
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
               </div>
             </div>
           </div>

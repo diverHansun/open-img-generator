@@ -14,7 +14,6 @@ export type AvailableModelTarget = {
   target: GenerationTarget;
   providerName: string;
   displayName: string;
-  protocol: 'sync' | 'async';
   /** Declared `imageInput.regionControl`: the model can follow annotations. */
   regionControl: boolean;
 };
@@ -40,7 +39,6 @@ export function buildAvailableModelTargets(
         target: { provider: provider.id, model: model.model },
         providerName: provider.displayName,
         displayName: model.displayName,
-        protocol: model.protocol,
         regionControl: Boolean(model.imageInput?.regionControl),
       })),
   );

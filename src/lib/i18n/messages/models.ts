@@ -25,7 +25,6 @@ export const modelsZhCN = {
   'models.updating': '正在更新模型目录',
   'models.capabilities': '{model} 的能力',
   'capabilities.modes': '生成模式',
-  'capabilities.protocol': '调用方式',
   'capabilities.maxCount': '单次最大数量',
   'capabilities.sizes': '支持尺寸',
   'capabilities.aspectRatios': '支持比例',
@@ -35,8 +34,6 @@ export const modelsZhCN = {
   'capabilities.seed': 'Seed',
   'capabilities.textToImage': '文生图',
   'capabilities.imageToImage': '图生图',
-  'capabilities.sync': '同步',
-  'capabilities.async': '异步',
   'capabilities.supported': '支持',
   'capabilities.notSupported': '不支持',
 } as const;
@@ -68,7 +65,6 @@ export const modelsEn: Record<keyof typeof modelsZhCN, string> = {
   'models.updating': 'Updating the model directory',
   'models.capabilities': 'Capabilities for {model}',
   'capabilities.modes': 'Generation modes',
-  'capabilities.protocol': 'Protocol',
   'capabilities.maxCount': 'Maximum per request',
   'capabilities.sizes': 'Supported sizes',
   'capabilities.aspectRatios': 'Supported aspect ratios',
@@ -78,8 +74,6 @@ export const modelsEn: Record<keyof typeof modelsZhCN, string> = {
   'capabilities.seed': 'Seed',
   'capabilities.textToImage': 'Text to image',
   'capabilities.imageToImage': 'Image to image',
-  'capabilities.sync': 'Synchronous',
-  'capabilities.async': 'Asynchronous',
   'capabilities.supported': 'Supported',
   'capabilities.notSupported': 'Not supported',
 };
