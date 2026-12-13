@@ -11,7 +11,7 @@ All notable user-facing changes are documented here. This project follows [Seman
 - Image-to-image generation with uploaded images or previous results as inputs.
 - An image editor with numbered point, box, and brush annotations, per-region instructions, and annotation previews in generation details.
 - Project exports include input images, annotations, and the prompts sent to providers.
-- Session renaming, generation quality controls for supported models, and direct OpenAI, Google AI Studio, xAI, and OpenRouter integrations.
+- Workspace renaming, generation quality controls for supported models, and direct OpenAI, Google AI Studio, xAI, and OpenRouter integrations.
 - Standalone macOS DMGs for Apple Silicon and Intel, distributed without Apple Developer ID signing or notarization.
 
 ### Changed
