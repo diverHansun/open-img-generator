@@ -38,14 +38,15 @@ async function main() {
   assert.deepEqual([size.width, size.height, size.channels], [256, 256, 4]);
   const pixel = (x, y) => [...pixels.subarray(4 * (256 * y + x), 4 * (256 * y + x + 1))];
   assert.deepEqual(pixel(0, 0), [0, 0, 0, 0]);
-  assert.deepEqual(pixel(128, 128), [229, 57, 53, 255]);
-  // Look inside the badge, away from its rim: both the red disk and white numeral must render.
+  const noteBlue = [37, 99, 235, 255];
+  assert.deepEqual(pixel(128, 128), noteBlue);
+  // Look inside the badge, away from its rim: both the blue disk and white numeral must render.
   const interior = [];
   for (let y = 102; y <= 111; y++) {
     for (let x = 145; x <= 153; x++) interior.push(pixel(x, y));
   }
-  assert.ok(interior.some(([, green, , alpha]) => green === 57 && alpha === 255));
-  assert.ok(interior.some(([, green, , alpha]) => green >= 225 && alpha === 255));
+  assert.ok(interior.some(sample => sample.every((channel, index) => channel === noteBlue[index])));
+  assert.ok(interior.some(([red, green, blue, alpha]) => red >= 225 && green >= 225 && blue >= 225 && alpha === 255));
   for (const file of Object.keys(require.cache)) {
     if (!loadedBeforeSharp.has(file)) assert.ok(fs.realpathSync(file).startsWith(root + path.sep), file);
   }

@@ -6,7 +6,9 @@ import path from 'node:path';
 import { rebuild } from '@electron/rebuild';
 
 const projectRoot = path.resolve(import.meta.dirname, '..');
-const electronVersion = '43.2.0';
+const electronVersion = JSON.parse(
+  fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'),
+).devDependencies.electron;
 
 function copyDirectoryIfPresent(source, destination) {
   if (!fs.existsSync(source)) return;

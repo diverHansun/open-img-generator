@@ -80,7 +80,7 @@ The web server also reads these keys from your shell environment. If you already
 
 Server-side provider requests and image downloads follow `OUTBOUND_PROXY`, then shell `HTTPS_PROXY` / `HTTP_PROXY`, then the macOS or Windows system HTTP(S) proxy. Loopback addresses always connect directly; system CIDR, wildcard and `<local>` bypass rules are preserved. `NO_PROXY` also works with a system proxy. Use `OUTBOUND_PROXY=off` to connect directly. Restart the server after changing proxy settings. PAC and SOCKS-only configurations are not supported; Linux uses environment variables.
 
-To run billable live acceptance for xAI and Google, set their keys in `.env` or `.env.local`, run `npm run build`, then `npm run test:live:providers`. It generates one image per provider, checks database records, decodes disk images, and compares preview/download bytes. Isolated data, images and the report remain under `data/provider-acceptance/`; normal tests never call paid APIs. If both Google key names are set, `GEMINI_API_KEY` takes precedence.
+To run billable live acceptance for xAI and Google, set the keys listed above in `.env` or `.env.local`, run `npm run build`, then `npm run test:live:providers`. It generates one image per provider, checks database records, decodes disk images, and compares preview/download bytes. Isolated data, images and the report remain under `data/provider-acceptance/`; normal tests never call paid APIs.
 
 ## Features
 
@@ -130,6 +130,12 @@ npm start
 `npm start` runs the database migration in production mode first.
 
 ## macOS desktop app
+
+Download the Apple Silicon (`arm64`) or Intel (`x64`) DMG from [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest). Drag the app into Applications and open it from Finder. The installer includes Electron and the local server, so you can run it without installing Node.js.
+
+These builds are distributed without Apple Developer ID signing or notarization. If macOS blocks the first launch, verify the download against the release's SHA-256 checksum and follow [Apple's instructions for opening the app](https://support.apple.com/en-us/102445).
+
+To run or package the desktop app from source:
 
 ```sh
 npm run desktop:dev                  # run the Electron app in development

@@ -4,6 +4,27 @@ All notable user-facing changes are documented here. This project follows [Seman
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-13
+
+### Added
+
+- Image-to-image generation with uploaded images or previous results as inputs.
+- An image editor with numbered point, box, and brush annotations, per-region instructions, and annotation previews in generation details.
+- Project exports include input images, annotations, and the prompts sent to providers.
+- Session renaming, generation quality controls for supported models, and direct OpenAI, Google AI Studio, xAI, and OpenRouter integrations.
+- Standalone macOS DMGs for Apple Silicon and Intel, distributed without Apple Developer ID signing or notarization.
+
+### Changed
+
+- Refreshed the model catalog, added Nano Banana 3 across supported providers, and retired Zhipu.
+- Simplified model controls and kept input image numbering consecutive when images are removed.
+
+### Fixed
+
+- Provider requests and image downloads respect system proxy settings when no explicit proxy overrides them.
+- Improved remote image saving and made provider billing, authentication, and connectivity errors easier to diagnose.
+- Updated Next.js, Electron, and sharp to releases with security fixes.
+
 ## [0.2.0] - 2026-10-20
 
 ### Added

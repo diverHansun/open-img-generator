@@ -1,4 +1,5 @@
 const path = require('node:path');
+const { devDependencies } = require('./package.json');
 
 const arch = process.env.DESKTOP_TARGET_ARCH || process.arch;
 const signingEnabled = process.env.DESKTOP_SIGNING_ENABLED === '1';
@@ -6,7 +7,7 @@ const signingEnabled = process.env.DESKTOP_SIGNING_ENABLED === '1';
 module.exports = {
   appId: 'com.diverhansun.openimagegenerator',
   productName: 'open image generator',
-  electronVersion: '43.2.0',
+  electronVersion: devDependencies.electron,
   asar: true,
   npmRebuild: false,
   forceCodeSigning: signingEnabled,

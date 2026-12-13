@@ -1,5 +1,5 @@
 import { crc32 } from 'node:zlib';
-import sharp from 'sharp';
+import sharp, { type ResizeOptions } from 'sharp';
 import { afterEach, expect, it, vi } from 'vitest';
 import { toBase64, toDataUrl } from '../providers/protocols/input-images';
 import type { ImageInputLimits } from '../providers/types';
@@ -74,7 +74,7 @@ it('stops after three real resizes when the resulting encoding cannot fit', asyn
   const bytes = await fixture(1024, 1024).png({ palette: true, colours: 2 }).toBuffer();
   const resize = vi.spyOn(sharp.prototype, 'resize');
   await expect(fitInputImage(bytes, { ...limits, maxBytes: 200 }, 1)).rejects.toThrow(/^INPUT_IMAGE_INVALID$/);
-  const widths = resize.mock.calls.map(([size]) => (size as sharp.ResizeOptions).width!);
+  const widths = resize.mock.calls.map(([size]) => (size as ResizeOptions).width!);
   expect(widths).toHaveLength(3);
   expect(widths[1]).toBeCloseTo(widths[0] * 0.75, -1);
   expect(widths[2]).toBeCloseTo(widths[1] * 0.75, -1);

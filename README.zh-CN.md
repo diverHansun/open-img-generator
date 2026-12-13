@@ -5,7 +5,7 @@
 ### 所有生图模型，一个本地工作台
 
 写一条提示词，同时交给多个生图模型，生成的图片都保存在你自己的电脑上。<br>
-支持 OpenAI、Google AI Studio、xAI、OpenRouter、通义 Qwen、豆包、智谱、SiliconFlow、fal.ai 和 ZenMux。
+支持 OpenAI、Google AI Studio、xAI、OpenRouter、通义 Qwen、豆包、SiliconFlow、fal.ai 和 ZenMux。
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-111111)](LICENSE) ![Node](https://img.shields.io/badge/node-20%20%7C%2022%20%7C%2024-111111) ![Next.js](https://img.shields.io/badge/Next.js-111111?logo=nextdotjs&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-111111?logo=sqlite&logoColor=white) ![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
 
@@ -80,7 +80,7 @@ Web 服务也会读取 shell 环境变量里的 Key。如果你为其他工具�
 
 服务端的 provider 请求和图片下载依次采用 `OUTBOUND_PROXY`、shell 的 `HTTPS_PROXY` / `HTTP_PROXY`、macOS 或 Windows 系统 HTTP(S) 代理。本机回环地址始终直连，保留系统的 CIDR、通配符及 `<local>` 绕过规则；系统代理也支持额外的 `NO_PROXY`。设置 `OUTBOUND_PROXY=off` 可强制直连。修改网络设置后请重启服务。暂不支持 PAC 和仅 SOCKS 的配置；Linux 使用环境变量。
 
-真实验收 xAI 和 Google：在 `.env` 或 `.env.local` 填写密钥，先执行 `npm run build`，再执行 `npm run test:live:providers`。这会产生实际 API 费用，每个 provider 生成一张图片，检查数据库、解码磁盘图片并比对预览和下载的字节。独立的验收数据、图片和报告保存在 `data/provider-acceptance/`；常规测试不会调用付费 API。Google 两个密钥变量同时设置时，`GEMINI_API_KEY` 优先。
+真实验收 xAI 和 Google 时，在 `.env` 或 `.env.local` 填写上表中的密钥，先执行 `npm run build`，再执行 `npm run test:live:providers`。这会产生实际 API 费用，每个服务商生成一张图片，检查数据库、解码磁盘图片并比对预览和下载的字节。独立的验收数据、图片和报告保存在 `data/provider-acceptance/`。常规测试不会调用付费 API。
 
 ## 功能
 
@@ -130,6 +130,12 @@ npm start
 `npm start` 会先以 production 模式迁移数据库。
 
 ## macOS 桌面版
+
+从 [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest) 下载 Apple Silicon（`arm64`）或 Intel（`x64`）版 DMG。打开后把 App 拖入「应用程序」，再从 Finder 启动。安装包自带 Electron 和本地服务，无需另外安装 Node.js。
+
+安装包未经过 Apple Developer ID 签名和公证。若 macOS 拦截首次启动，请先用发布页的 SHA-256 校验值核对文件，再按 [Apple 的说明](https://support.apple.com/zh-cn/102445) 在「系统设置 → 隐私与安全性」中打开。
+
+也可以从源码运行或打包：
 
 ```sh
 npm run desktop:dev                  # 以开发模式运行 Electron 应用

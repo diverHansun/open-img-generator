@@ -1,0 +1,60 @@
+name: macOS desktop packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package macOS ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x64
+            runner: macos-15-intel
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      DESKTOP_SIGNING_ENABLED: '0'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+          architecture: ${{ matrix.arch }}
+          cache: npm
+
+      - run: npm ci
+      - run: npm run version:check
+      - run: npm run desktop:package:mac:${{ matrix.arch }}
+
+      - name: Verify the app from the DMG
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          dmg="dist/desktop/open-img-generator-${version}-${TARGET_ARCH}.dmg"
+          mountpoint=$(mktemp -d "${RUNNER_TEMP}/open-img-generator-mount.XXXXXX")
+          hdiutil verify "$dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$dmg"
+          trap 'hdiutil detach "$mountpoint"' EXIT
+          app="$mountpoint/open image generator.app"
+          bundle_version=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")
+          test "$bundle_version" = "$version"
+          npm run desktop:smoke -- "$TARGET_ARCH" "$app"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-img-generator-mac-${{ matrix.arch }}
+          path: dist/desktop/open-img-generator-*-${{ matrix.arch }}.dmg
+          if-no-files-found: error
+          compression-level: 0
