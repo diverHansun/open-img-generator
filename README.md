@@ -131,7 +131,7 @@ npm start
 
 ## macOS desktop app
 
-Download the Apple Silicon (`arm64`) or Intel (`x64`) DMG from [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest). Drag the app into Applications and open it from Finder. The installer includes Electron and the local server, so you can run it without installing Node.js.
+Download the Apple Silicon (`arm64`) DMG from [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest). Drag the app into Applications and open it from Finder. The installer includes Electron and the local server, so you can run it without installing Node.js.
 
 These builds are distributed without Apple Developer ID signing or notarization. If macOS blocks the first launch, verify the download against the release's SHA-256 checksum and follow [Apple's instructions for opening the app](https://support.apple.com/en-us/102445).
 
@@ -140,7 +140,6 @@ To run or package the desktop app from source:
 ```sh
 npm run desktop:dev                  # run the Electron app in development
 npm run desktop:package:mac:arm64    # build a DMG for Apple Silicon
-npm run desktop:package:mac:x64      # build a DMG for Intel
 ```
 
 For signing and notarization, see the [macOS distribution guide](docs/mvp/desktop-shell/macos-distribution.md).

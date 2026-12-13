@@ -8,17 +8,9 @@ permissions:
 
 jobs:
   package:
-    name: Package macOS ${{ matrix.arch }}
-    runs-on: ${{ matrix.runner }}
+    name: Package macOS arm64
+    runs-on: macos-15
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            runner: macos-15
-          - arch: x64
-            runner: macos-15-intel
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       DESKTOP_SIGNING_ENABLED: '0'
@@ -30,19 +22,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.x
-          architecture: ${{ matrix.arch }}
+          architecture: arm64
           cache: npm
 
       - run: npm ci
       - run: npm run version:check
-      - run: npm run desktop:package:mac:${{ matrix.arch }}
+      - run: npm run desktop:package:mac:arm64
 
       - name: Verify the app from the DMG
-        env:
-          TARGET_ARCH: ${{ matrix.arch }}
         run: |
           version=$(node -p 'require("./package.json").version')
-          dmg="dist/desktop/open-img-generator-${version}-${TARGET_ARCH}.dmg"
+          dmg="dist/desktop/open-img-generator-${version}-arm64.dmg"
           mountpoint=$(mktemp -d "${RUNNER_TEMP}/open-img-generator-mount.XXXXXX")
           hdiutil verify "$dmg"
           hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$dmg"
@@ -51,11 +41,11 @@ jobs:
           bundle_version=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")
           test "$bundle_version" = "$version"
           codesign --verify --deep --strict "$app"
-          npm run desktop:smoke -- "$TARGET_ARCH" "$app"
+          npm run desktop:smoke -- arm64 "$app"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: open-img-generator-mac-${{ matrix.arch }}
-          path: dist/desktop/open-img-generator-*-${{ matrix.arch }}.dmg
+          name: open-img-generator-mac-arm64
+          path: dist/desktop/open-img-generator-*-arm64.dmg
           if-no-files-found: error
           compression-level: 0

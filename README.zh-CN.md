@@ -131,7 +131,7 @@ npm start
 
 ## macOS 桌面版
 
-从 [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest) 下载 Apple Silicon（`arm64`）或 Intel（`x64`）版 DMG。打开后把 App 拖入「应用程序」，再从 Finder 启动。安装包自带 Electron 和本地服务，无需另外安装 Node.js。
+从 [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest) 下载 Apple Silicon（`arm64`）版 DMG。打开后把 App 拖入「应用程序」，再从 Finder 启动。安装包自带 Electron 和本地服务，无需另外安装 Node.js。
 
 安装包未经过 Apple Developer ID 签名和公证。若 macOS 拦截首次启动，请先用发布页的 SHA-256 校验值核对文件，再按 [Apple 的说明](https://support.apple.com/zh-cn/102445) 在「系统设置 → 隐私与安全性」中打开。
 
@@ -140,7 +140,6 @@ npm start
 ```sh
 npm run desktop:dev                  # 以开发模式运行 Electron 应用
 npm run desktop:package:mac:arm64    # 打包 Apple Silicon 版 DMG
-npm run desktop:package:mac:x64      # 打包 Intel 版 DMG
 ```
 
 签名和公证见 [macOS 分发指南](docs/mvp/desktop-shell/macos-distribution.md)。
