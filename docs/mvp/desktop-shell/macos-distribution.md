@@ -1,6 +1,6 @@
 # macOS 分发、签名与公证
 
-从 [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest) 下载桌面版。自 v0.2.1 起，发布页提供未经过 Apple Developer ID 签名和公证的 arm64 和 x64 DMG。
+从 [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest) 下载桌面版。自 v0.2.1 起，发布页提供 arm64 和 x64 DMG。应用使用临时签名（ad hoc），未经过 Apple Developer ID 签名和公证。
 
 ## 1. 本机生成与试装
 

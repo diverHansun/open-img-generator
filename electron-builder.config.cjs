@@ -2,7 +2,7 @@ const path = require('node:path');
 const { devDependencies } = require('./package.json');
 
 const arch = process.env.DESKTOP_TARGET_ARCH || process.arch;
-const signingEnabled = process.env.DESKTOP_SIGNING_ENABLED === '1';
+const developerIdSigning = process.env.DESKTOP_SIGNING_ENABLED === '1';
 
 module.exports = {
   appId: 'com.diverhansun.openimagegenerator',
@@ -10,7 +10,7 @@ module.exports = {
   electronVersion: devDependencies.electron,
   asar: true,
   npmRebuild: false,
-  forceCodeSigning: signingEnabled,
+  forceCodeSigning: developerIdSigning,
   directories: {
     app: '.',
     output: path.resolve(__dirname, 'dist', 'desktop'),
@@ -33,9 +33,9 @@ module.exports = {
   mac: {
     category: 'public.app-category.graphics-design',
     icon: path.resolve(__dirname, 'electron', 'assets', 'icon.icns'),
-    identity: signingEnabled ? undefined : null,
-    hardenedRuntime: signingEnabled,
-    notarize: signingEnabled,
+    identity: developerIdSigning ? undefined : '-',
+    hardenedRuntime: developerIdSigning,
+    notarize: developerIdSigning,
     target: ['dmg'],
     artifactName: 'open-img-generator-${version}-${arch}.${ext}',
   },
