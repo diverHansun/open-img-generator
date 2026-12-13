@@ -297,13 +297,6 @@ export function GenerateInspector({
                     <strong>{model.displayName}</strong>
                     <small>{model.providerName}</small>
                   </span>
-                  <span className={styles.protoBadge}>
-                    {t(
-                      model.protocol === 'sync'
-                        ? 'generate.protocol.sync'
-                        : 'generate.protocol.async',
-                    )}
-                  </span>
                   <input
                     type="checkbox"
                     checked={checked}

@@ -246,7 +246,7 @@ describe('generate state', () => {
     const textModels = buildAvailableModelTargets(providers, []);
     const imageModels = [{
       target: { provider: 'openai' as const, model: 'gpt-image-2.6-sunburst' },
-      providerName: 'OpenAI', displayName: 'Sunburst', protocol: 'sync' as const, regionControl: true,
+      providerName: 'OpenAI', displayName: 'Sunburst', regionControl: true,
     }];
     const restored = restoreGenerateConfiguration(
       JSON.stringify({
@@ -264,7 +264,7 @@ describe('generate state', () => {
   it('keeps the image model choice null until there is something to pick', () => {
     const sunburst = [{
       target: { provider: 'openai' as const, model: 'gpt-image-2.6-sunburst' },
-      providerName: 'OpenAI', displayName: 'Sunburst', protocol: 'sync' as const, regionControl: true,
+      providerName: 'OpenAI', displayName: 'Sunburst', regionControl: true,
     }];
     // No image model configured yet: nothing is saved, so Sunburst wins later.
     expect(resolveImageModelKeys(null, null, [])).toBeNull();

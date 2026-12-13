@@ -184,7 +184,7 @@ describe('unified generation workbench', () => {
       target: { provider, model: 'nano-banana-3-' + index },
       providerName: ['Google AI Studio', 'OpenRouter', 'ZenMux', 'fal.ai'][index]!,
       displayName: 'Nano Banana 3',
-      protocol: 'sync' as const,
+     
       regionControl: false,
     }));
     const html = render({ models, hasConfiguredProviders: true });
@@ -287,7 +287,7 @@ describe('unified generation workbench', () => {
   it('locks models without region control only in image-to-image while annotations exist', () => {
     const plain = {
       target: { provider: 'doubao' as const, model: 'seedream' },
-      providerName: 'Doubao', displayName: 'Seedream', protocol: 'sync' as const, regionControl: false,
+      providerName: 'Doubao', displayName: 'Seedream', regionControl: false,
     };
     const annotated = (mode: 'text-to-image' | 'image-to-image') => render({
       mode,

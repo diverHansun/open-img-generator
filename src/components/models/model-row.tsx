@@ -37,9 +37,6 @@ export function ModelRow({
       t(mode === 'text-to-image' ? 'capabilities.textToImage' : 'capabilities.imageToImage'),
     )
     .join(' · ');
-  const protocol = t(
-    row.capability.protocol === 'sync' ? 'capabilities.sync' : 'capabilities.async',
-  );
 
   return (
     <li className={styles.modelItem}>
@@ -62,7 +59,6 @@ export function ModelRow({
         </button>
 
         <span className={styles.modelMeta}>{modes}</span>
-        <span className={styles.modelMeta}>{protocol}</span>
         <span className={styles.switchCell}>
           {state.saving ? <span className={styles.savingDot} aria-hidden="true" /> : null}
           <span className="sr-only" aria-live="polite">

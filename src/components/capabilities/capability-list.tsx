@@ -18,10 +18,6 @@ export function CapabilityList({ capability }: { capability: ProviderCapabilitie
 
   const rows = [
     [t('capabilities.modes'), join(capability.modes.map(modeLabel))],
-    [
-      t('capabilities.protocol'),
-      t(capability.protocol === 'sync' ? 'capabilities.sync' : 'capabilities.async'),
-    ],
     [t('capabilities.maxCount'), String(capability.maxCount)],
     [t('capabilities.defaultSize'), capability.defaultSize],
     capability.supportedSizes.length > 0

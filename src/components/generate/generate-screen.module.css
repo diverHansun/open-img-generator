@@ -477,14 +477,6 @@
   white-space: nowrap;
 }
 
-.protoBadge {
-  flex: none;
-  padding: 1px 3px;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 500;
-}
-
 .inspectorEmpty {
   padding: 8px 2px;
   color: var(--muted);
@@ -620,32 +612,6 @@
   color: var(--muted);
   font-size: 12px;
   line-height: 1.45;
-}
-
-.standbyChips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 5px;
-  margin-top: 6px;
-}
-
-.standbyChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 8px;
-  font-size: 11px;
-}
-
-.standbyChip b {
-  font-weight: 550;
-  color: var(--fg);
-}
-
-.standbyChip small {
-  color: var(--muted);
-  font-size: 10.5px;
 }
 
 /* Live Stage */
