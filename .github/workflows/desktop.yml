@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24.x
@@ -58,6 +60,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -68,6 +72,9 @@ jobs:
       - run: npm ci
       - run: npm run version:check
       - run: npm run desktop:package:mac:arm64
+        env:
+          # PR builds also need the ad-hoc identity "-" for Apple Silicon.
+          CSC_FOR_PULL_REQUEST: 'true'
 
       - name: Verify the app from the DMG
         run: |
