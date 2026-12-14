@@ -19,6 +19,7 @@
     "desktop:package:mac": "node scripts/package-desktop.mjs arm64 x64",
     "desktop:package:mac:arm64": "node scripts/package-desktop.mjs arm64",
     "desktop:package:mac:x64": "node scripts/package-desktop.mjs x64",
+    "desktop:package:win": "node scripts/package-desktop.mjs --win x64",
     "prestart": "npm run db:migrate -- --mode=production",
     "start": "next start",
     "typecheck": "tsc --noEmit",

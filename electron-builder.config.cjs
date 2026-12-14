@@ -2,7 +2,7 @@ const path = require('node:path');
 const { devDependencies } = require('./package.json');
 
 const arch = process.env.DESKTOP_TARGET_ARCH || process.arch;
-const developerIdSigning = process.env.DESKTOP_SIGNING_ENABLED === '1';
+const developerIdSigning = process.platform === 'darwin' && process.env.DESKTOP_SIGNING_ENABLED === '1';
 
 module.exports = {
   appId: 'com.diverhansun.openimagegenerator',
@@ -30,6 +30,16 @@ module.exports = {
       filter: ['**/*'],
     },
   ],
+  win: {
+    target: ['nsis'],
+    icon: path.resolve(__dirname, 'electron', 'assets', 'icon.ico'),
+    signExecutable: false,
+    artifactName: 'open-img-generator-${version}-win-${arch}-setup.${ext}',
+  },
+  nsis: {
+    oneClick: true,
+    perMachine: false,
+  },
   mac: {
     category: 'public.app-category.graphics-design',
     icon: path.resolve(__dirname, 'electron', 'assets', 'icon.icns'),

@@ -26,7 +26,7 @@
 - **标注编辑**：用框选、点位和画笔标出要改的地方，每处写一句说明，直接生成下一版。目前支持 GPT Image 2.5 和 2.6。
 - **参数跟着模型走**：宽高比、张数、画质、seed 和负面提示词，都以所选模型实际支持的为准。
 - **数据留在本地**：图片、历史和设置都存在本机。API Key 只留在服务端，不会发到浏览器。
-- **网页和 Mac 都能用**：可以在浏览器里运行，也有 macOS 桌面版，界面支持中英文。
+- **网页和桌面版**：支持浏览器、macOS 和 Windows x64，界面支持中英文。
 
 <table>
 <tr>
@@ -60,6 +60,10 @@ npm run dev
 ```
 
 打开 [http://localhost:3000](http://localhost:3000)，新建一个工作区即可。各服务商的 Key 名称和可选配置见 [`.env.example`](.env.example)；Node 安装和代理设置见[开发说明](docs/development.md)。
+
+## Windows 桌面版
+
+在 Windows x64 上使用 Node.js 24，依次运行 `npm ci` 和 `npm run desktop:package:win`。双击 `dist/desktop/open-img-generator-<版本>-win-x64-setup.exe` 即可为当前用户安装。安装包未签名。应用自带运行环境，数据保存在 `%APPDATA%\open-img-generator\data`。
 
 ## macOS 桌面版
 

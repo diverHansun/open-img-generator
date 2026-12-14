@@ -26,7 +26,7 @@ Works with OpenAI, Google AI Studio, xAI, OpenRouter, Qwen, Doubao, SiliconFlow,
 - **Edit with markup.** Box, pin or brush the parts to change, add a note to each, and generate the next version. Works with GPT Image 2.5 and 2.6.
 - **Model-aware controls.** Aspect ratio, image count, quality, seed and negative prompt follow what each model supports.
 - **Local first.** Images, history and settings stay on your disk. API keys stay on the server and never reach the browser.
-- **Web or Mac.** Run it in the browser or as a macOS app, in English or Simplified Chinese.
+- **Web and desktop.** Run it in the browser, on macOS or on Windows x64, in English or Simplified Chinese.
 
 <table>
 <tr>
@@ -60,6 +60,10 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) and create a workspace. [`.env.example`](.env.example) lists every provider key and optional setting; Node setup tips and proxy details are in the [development notes](docs/development.md).
+
+## Windows desktop app
+
+On Windows x64 with Node.js 24, run `npm ci` followed by `npm run desktop:package:win`. Open `dist/desktop/open-img-generator-<version>-win-x64-setup.exe` to install for the current user. The installer is unsigned. The app bundles its runtime and stores data in `%APPDATA%\open-img-generator\data`.
 
 ## macOS desktop app
 

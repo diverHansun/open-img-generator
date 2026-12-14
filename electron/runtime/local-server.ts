@@ -144,6 +144,7 @@ export async function startLocalServer(
 
   options.log('Running desktop database migration');
   const migration = spawn(nodeExecutable, [migrationPath], {
+    windowsHide: true,
     cwd: runtimeRoot,
     env: electronNodeEnvironment,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -166,6 +167,7 @@ export async function startLocalServer(
 
   options.log(`Starting local runtime at ${origin}`);
   const child = spawn(nodeExecutable, serverArguments, {
+    windowsHide: true,
     cwd: runtimeRoot,
     env: electronNodeEnvironment,
     stdio: ['ignore', 'pipe', 'pipe'],

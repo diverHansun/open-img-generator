@@ -18,7 +18,10 @@ function copyDirectoryIfPresent(source, destination) {
 function prepareSharp(runtimeModules, arch) {
   const installed = path.join(projectRoot, 'node_modules');
   const manifest = JSON.parse(fs.readFileSync(path.join(installed, 'sharp/package.json'), 'utf8'));
-  const nativePackages = [`@img/sharp-darwin-${arch}`, `@img/sharp-libvips-darwin-${arch}`];
+  // Windows ships libvips DLLs alongside the sharp binding.
+  const nativePackages = process.platform === 'win32'
+    ? ['@img/sharp-win32-x64']
+    : [`@img/sharp-darwin-${arch}`, `@img/sharp-libvips-darwin-${arch}`];
 
   // Replace Next's partial trace with the locked JS packages, including @img/colour.
   fs.rmSync(path.join(runtimeModules, '@img'), { recursive: true, force: true });
@@ -29,7 +32,7 @@ function prepareSharp(runtimeModules, arch) {
   let temporary;
   try {
     let source = installed;
-    if (arch !== process.arch || process.platform !== 'darwin') {
+    if (arch !== process.arch) {
       temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'sharp-darwin-'));
       // npm applies --cpu to optional binaries. Copy both below to fail if
       // npm skipped either package.
@@ -52,8 +55,10 @@ function prepareSharp(runtimeModules, arch) {
 }
 
 export async function prepareDesktopRuntime(arch) {
-  if (!['arm64', 'x64'].includes(arch)) {
-    throw new Error(`Unsupported macOS architecture: ${arch}`);
+  const windows = process.platform === 'win32';
+  const architectures = windows ? ['x64'] : ['arm64', 'x64'];
+  if (!architectures.includes(arch) || (windows && arch !== process.arch)) {
+    throw new Error(`Unsupported desktop target: ${process.platform}/${arch}`);
   }
   const standaloneDirectory = path.join(
     projectRoot,
