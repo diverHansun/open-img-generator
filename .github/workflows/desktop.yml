@@ -1,0 +1,121 @@
+name: Desktop CI and release
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main, mvp]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  windows:
+    name: Verify and package Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+          architecture: x64
+          cache: npm
+
+      - run: npm ci
+      - run: npm run version:check
+      - run: npm run test:verify
+      - run: npm run desktop:package:win
+      - run: npm run test:smoke:windows
+
+      - name: Install and verify the Windows app
+        shell: pwsh
+        run: |
+          $version = node -p 'require("./package.json").version'
+          $setup = Resolve-Path "dist/desktop/open-img-generator-$version-win-x64-setup.exe"
+          $installer = Start-Process -FilePath $setup.Path -ArgumentList '/S' -Wait -PassThru
+          if ($installer.ExitCode -ne 0) { throw "Installer exited with $($installer.ExitCode)" }
+          npm run desktop:smoke -- x64 "$env:LOCALAPPDATA\Programs\open-image-generator"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-img-generator-win-x64
+          path: dist/desktop/open-img-generator-*-win-x64-setup.exe
+          if-no-files-found: error
+          compression-level: 0
+
+  macos:
+    name: Package macOS arm64
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      DESKTOP_SIGNING_ENABLED: '0'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+          architecture: arm64
+          cache: npm
+
+      - run: npm ci
+      - run: npm run version:check
+      - run: npm run desktop:package:mac:arm64
+        env:
+          # PR builds also need the ad-hoc identity "-" for Apple Silicon.
+          CSC_FOR_PULL_REQUEST: 'true'
+
+      - name: Verify the app from the DMG
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          dmg="dist/desktop/open-img-generator-${version}-arm64.dmg"
+          mountpoint=$(mktemp -d "${RUNNER_TEMP}/open-img-generator-mount.XXXXXX")
+          hdiutil verify "$dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$dmg"
+          trap 'hdiutil detach "$mountpoint"' EXIT
+          app="$mountpoint/open image generator.app"
+          bundle_version=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")
+          test "$bundle_version" = "$version"
+          codesign --verify --deep --strict "$app"
+          npm run desktop:smoke -- arm64 "$app"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-img-generator-mac-arm64
+          path: dist/desktop/open-img-generator-*-arm64.dmg
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Draft desktop release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: open-img-generator-*
+          merge-multiple: true
+      - name: Check versioned filenames and attach both installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mac="open-img-generator-$version-arm64.dmg"
+          win="open-img-generator-$version-win-x64-setup.exe"
+          sha256sum "$mac" "$win" > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --generate-notes "$mac" "$win" SHA256SUMS.txt

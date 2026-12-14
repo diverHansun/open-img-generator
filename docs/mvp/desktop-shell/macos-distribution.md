@@ -76,4 +76,6 @@ xcrun stapler validate \
 
 ## 5. 在 GitHub Actions 构建安装包
 
-从 Actions 手动运行 **macOS desktop packages**，选择对应的发布提交所在分支或标签。任务在 Apple Silicon runner 上打包，挂载 DMG，从其中的 App 验证 SQLite、图片处理和本地服务。把 DMG 和相应的 SHA-256 校验值一同添加到 Release。
+[Desktop CI and release](../../../.github/workflows/desktop.yml) 在 PR、推送到 `main` 或 `mvp` 时运行，也可以从 Actions 手动触发。macOS arm64 任务挂载 DMG 并校验应用，Windows x64 任务静默安装 EXE。两端均验证 SQLite、图片处理和本地服务。验证通过后可在对应任务的 Artifacts 里下载安装包。
+
+发布新版本时，先同步更新 `package.json`、`package-lock.json` 和 `CHANGELOG.md`，运行 `npm run version:check`。将对应的 `v<版本号>` 标签推送到 GitHub 后，工作流会重新验证两个平台，并把 DMG、EXE 和 `SHA256SUMS.txt` 附到 Release 草稿。核对发布说明和安装包后再手动发布。

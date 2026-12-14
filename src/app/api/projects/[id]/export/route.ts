@@ -6,7 +6,9 @@ import { getRequestId } from '../../../../../lib/request-id';
 import { handleApiError } from '../../../error-handler';
 
 function attachmentHeader(filename: string): string {
-  return `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
+  const fallback = filename.replace(/[^ -~]/g, '_');
+  const encoded = encodeURIComponent(filename).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16));
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 }
 
 export async function GET(

@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -14,13 +15,15 @@ const expectedVersion = JSON.parse(
 ).version;
 const arch = process.argv[2] ?? process.arch;
 // npm run desktop:smoke -- arm64 "/path/to/open image generator.app"
+// npm run desktop:smoke -- x64 dist/desktop/win-unpacked
+const windows = process.platform === 'win32';
 const appPath = process.argv[3];
 const temporaryRoot = fs.mkdtempSync(
   path.join(os.tmpdir(), 'open-image-generator-desktop-smoke-'),
 );
 const appCopy = appPath && path.join(temporaryRoot, path.basename(path.resolve(appPath)));
 const runtimeRoot = appCopy
-  ? path.join(appCopy, 'Contents/Resources/app-runtime')
+  ? path.join(appCopy, windows ? 'resources' : 'Contents/Resources', 'app-runtime')
   : path.join(projectRoot, '.desktop-runtime', arch);
 const runtimeNodeModules = path.join(runtimeRoot, 'node_modules');
 const runtimeEnvironmentFile = path.join(runtimeRoot, '.env.production.local');
@@ -64,7 +67,10 @@ let createdRuntimeModuleAlias = false;
 let createdRuntimeEnvironmentFile = false;
 try {
   let electronExecutable;
-  if (appCopy) {
+  if (appCopy && windows) {
+    fs.cpSync(path.resolve(appPath), appCopy, { recursive: true });
+    electronExecutable = path.join(appCopy, 'open image generator.exe');
+  } else if (appCopy) {
     // An app under dist/ can resolve the checkout's dependencies even with an
     // external cwd. Stage the whole artifact as a user would install it.
     execFileSync('ditto', [path.resolve(appPath), appCopy]);
@@ -83,7 +89,7 @@ try {
   }
   if (!appCopy) {
     // Match the node_modules location that electron-builder creates inside the app.
-    fs.symlinkSync('runtime-modules', runtimeNodeModules, 'dir');
+    fs.symlinkSync('runtime-modules', runtimeNodeModules, windows ? 'junction' : 'dir');
     createdRuntimeModuleAlias = true;
     fs.writeFileSync(
       runtimeEnvironmentFile,
@@ -201,21 +207,22 @@ try {
     || !Number.isSafeInteger(body.localData?.mediaBytes)
     || body.localData.mediaBytes < 0
     || body.webCapabilities?.canOpenDataDirectory !== false
-    || serializedBody.includes(temporaryRoot)
+    || serializedBody.includes(JSON.stringify(temporaryRoot).slice(1, -1))
   ) {
     throw new Error(`Unexpected desktop settings payload: ${JSON.stringify(body)}`);
   }
 
-  console.info(`${appCopy ? 'Packaged .app' : 'Desktop runtime'} smoke passed for ${arch} at ${origin}`);
+  console.info(`${appCopy ? 'Packaged app' : 'Desktop runtime'} smoke passed for ${arch} at ${origin}`);
 } finally {
   if (server && server.exitCode === null && server.signalCode === null) {
     server.kill('SIGTERM');
+    if (windows) await once(server, 'exit');
   }
   if (createdRuntimeModuleAlias) {
-    fs.rmSync(runtimeNodeModules, { force: true });
+    fs.unlinkSync(runtimeNodeModules);
   }
   if (createdRuntimeEnvironmentFile) {
     fs.rmSync(runtimeEnvironmentFile, { force: true });
   }
-  fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  fs.rmSync(temporaryRoot, { recursive: true, force: true, maxRetries: 5 });
 }
