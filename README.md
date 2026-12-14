@@ -63,6 +63,8 @@ Open [http://localhost:3000](http://localhost:3000) and create a workspace. [`.e
 
 ## Windows desktop app
 
+Open a successful main branch build in [GitHub Actions](https://github.com/diverHansun/open-img-generator/actions/workflows/desktop.yml), download and extract `open-img-generator-win-x64`, then run the installer. You don't need Node.js to use the app.
+
 On Windows x64 with Node.js 24, run `npm ci` followed by `npm run desktop:package:win`. Open `dist/desktop/open-img-generator-<version>-win-x64-setup.exe` to install for the current user. The installer is unsigned. The app bundles its runtime and stores data in `%APPDATA%\open-img-generator\data`.
 
 ## macOS desktop app

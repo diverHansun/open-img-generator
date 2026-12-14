@@ -63,6 +63,8 @@ npm run dev
 
 ## Windows 桌面版
 
+在 [GitHub Actions](https://github.com/diverHansun/open-img-generator/actions/workflows/desktop.yml) 打开主分支上成功的构建，下载并解压 `open-img-generator-win-x64`，运行其中的安装程序。使用桌面版无需另装 Node.js。
+
 在 Windows x64 上使用 Node.js 24，依次运行 `npm ci` 和 `npm run desktop:package:win`。双击 `dist/desktop/open-img-generator-<版本>-win-x64-setup.exe` 即可为当前用户安装。安装包未签名。应用自带运行环境，数据保存在 `%APPDATA%\open-img-generator\data`。
 
 ## macOS 桌面版

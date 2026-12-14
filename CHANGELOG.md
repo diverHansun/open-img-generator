@@ -4,6 +4,14 @@ All notable user-facing changes are documented here. This project follows [Seman
 
 ## [Unreleased]
 
+### Added
+
+- Windows x64 desktop installer and automated verification of both Windows and macOS Apple Silicon packages.
+
+### Fixed
+
+- ZIP downloads for workspaces with Chinese and other non-ASCII names.
+
 ## [0.2.1] - 2026-12-13
 
 ### Added
