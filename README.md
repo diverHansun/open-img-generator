@@ -65,13 +65,20 @@ Open [http://localhost:3000](http://localhost:3000) and create a workspace. [`.e
 
 ## Windows desktop app
 
-Starting with v0.2.2, download the installer ending in `-win-x64-setup.exe` from **Assets** on [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest). Double-click it to install for the current user. The app stores data in `%APPDATA%\open-img-generator\data`.
+Download the installer ending in `-win-x64-setup.exe` from [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest) (v0.2.2 or later). This is the only file you need. Double-click it to install for the current user. The app stores data in `%APPDATA%\open-img-generator\data`.
 
-**The installer is unsigned.** Windows may show an unknown publisher warning. Before running the installer, compare its hash with `SHA256SUMS.txt` from the same release. For v0.2.2, run this command in PowerShell from your download folder.
+**The installer is unsigned.** Windows may show an unknown publisher warning.
+
+<details>
+<summary>Optional download verification</summary>
+
+For v0.2.2, run this command in PowerShell from your download folder. Compare the result with the EXE entry in `SHA256SUMS.txt` from the same release.
 
 ```powershell
 Get-FileHash .\open-img-generator-0.2.2-win-x64-setup.exe -Algorithm SHA256
 ```
+
+</details>
 
 ## macOS desktop app
 

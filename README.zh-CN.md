@@ -65,13 +65,20 @@ npm run dev
 
 ## Windows 桌面版
 
-从 v0.2.2 起，在 [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest) 的 **Assets** 中下载以 `-win-x64-setup.exe` 结尾的安装包。双击运行即可为当前用户安装。应用数据保存在 `%APPDATA%\open-img-generator\data`。
+从 [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest) 下载以 `-win-x64-setup.exe` 结尾的安装包（v0.2.2 起提供）。只需下载这一个文件，双击即可为当前用户安装。应用数据保存在 `%APPDATA%\open-img-generator\data`。
 
-**安装包未签名。** Windows 可能提示发布者未知。请在运行前核对同一发布页 `SHA256SUMS.txt` 中的校验值。以 v0.2.2 为例，在下载目录打开 PowerShell 并运行以下命令。
+**安装包未签名，Windows 可能提示发布者未知。**
+
+<details>
+<summary>可选：校验下载文件</summary>
+
+以 v0.2.2 为例，在下载目录用 PowerShell 运行以下命令，将结果与同一发布页 `SHA256SUMS.txt` 中 EXE 对应的值对比。
 
 ```powershell
 Get-FileHash .\open-img-generator-0.2.2-win-x64-setup.exe -Algorithm SHA256
 ```
+
+</details>
 
 ## macOS 桌面版
 
