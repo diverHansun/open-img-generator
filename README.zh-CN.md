@@ -7,9 +7,9 @@
 一条提示词同时交给多个生图模型，再用参考图和画布标注继续修改。所有图片都留在你自己的电脑上。<br>
 支持 OpenAI、Google AI Studio、xAI、OpenRouter、通义 Qwen、豆包、SiliconFlow、fal.ai 和 ZenMux。
 
-[![License](https://img.shields.io/badge/license-Apache--2.0-111111)](LICENSE) ![Node](https://img.shields.io/badge/node-20%20%7C%2022%20%7C%2024-111111) ![Next.js](https://img.shields.io/badge/Next.js-111111?logo=nextdotjs&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-111111?logo=sqlite&logoColor=white) ![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
+[![License](https://img.shields.io/badge/license-Apache--2.0-111111)](LICENSE) ![Node](https://img.shields.io/badge/node-20%20%7C%2022%20%7C%2024-111111) ![Next.js](https://img.shields.io/badge/Next.js-111111?logo=nextdotjs&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-111111?logo=sqlite&logoColor=white) ![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4) ![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
 
-**[功能](#功能)** &nbsp;·&nbsp; **[快速开始](#快速开始)** &nbsp;·&nbsp; **[桌面版](#macos-桌面版)** &nbsp;·&nbsp; [English](README.md) · **简体中文**
+**[功能](#功能)** &nbsp;·&nbsp; **[快速开始](#快速开始)** &nbsp;·&nbsp; **[Windows](#windows-桌面版)** &nbsp;·&nbsp; **[macOS](#macos-桌面版)** &nbsp;·&nbsp; [English](README.md) · **简体中文**
 
 <br>
 
@@ -50,7 +50,9 @@
 
 ## 快速开始
 
-Mac 用户也可以直接[下载桌面版](#macos-桌面版)。从源码运行需要 Node.js 24（20、22 LTS 也可以）：
+直接下载 [Windows x64](#windows-桌面版) 或 [macOS Apple Silicon](#macos-桌面版) 桌面版，无需另装 Node.js。打开工作区，在「服务商」中填写 API Key 即可开始生图。
+
+从源码运行网页版推荐使用 Node.js 24（也支持 20、22 LTS）。
 
 ```sh
 nvm install && nvm use
@@ -63,15 +65,19 @@ npm run dev
 
 ## Windows 桌面版
 
-在 [GitHub Actions](https://github.com/diverHansun/open-img-generator/actions/workflows/desktop.yml) 打开主分支上成功的构建，下载并解压 `open-img-generator-win-x64`，运行其中的安装程序。使用桌面版无需另装 Node.js。
+从 v0.2.2 起，在 [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest) 的 **Assets** 中下载以 `-win-x64-setup.exe` 结尾的安装包。双击运行即可为当前用户安装。应用数据保存在 `%APPDATA%\open-img-generator\data`。
 
-在 Windows x64 上使用 Node.js 24，依次运行 `npm ci` 和 `npm run desktop:package:win`。双击 `dist/desktop/open-img-generator-<版本>-win-x64-setup.exe` 即可为当前用户安装。安装包未签名。应用自带运行环境，数据保存在 `%APPDATA%\open-img-generator\data`。
+**安装包未签名。** Windows 可能提示发布者未知。请在运行前核对同一发布页 `SHA256SUMS.txt` 中的校验值。以 v0.2.2 为例，在下载目录打开 PowerShell 并运行以下命令。
+
+```powershell
+Get-FileHash .\open-img-generator-0.2.2-win-x64-setup.exe -Algorithm SHA256
+```
 
 ## macOS 桌面版
 
 从 [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest) 下载 Apple Silicon 版 DMG，把 App 拖进「应用程序」后打开即可，无需安装 Node.js。
 
-安装包没有经过 Apple Developer ID 签名和公证。如果 macOS 拦截首次启动，先用发布页的 SHA-256 校验值核对文件，再按 [Apple 的说明](https://support.apple.com/zh-cn/102445)在「系统设置 → 隐私与安全性」中打开。想自己打包，运行 `npm run desktop:package:mac:arm64`，并参考 [macOS 分发指南](docs/mvp/desktop-shell/macos-distribution.md)。
+安装包没有经过 Apple Developer ID 签名和公证。如果 macOS 拦截首次启动，先用发布页的 SHA-256 校验值核对文件，再按 [Apple 的说明](https://support.apple.com/zh-cn/102445)在「系统设置 → 隐私与安全性」中打开。
 
 ## 开发
 
@@ -80,6 +86,8 @@ npm run typecheck
 npm test
 npm run build      # 之后运行 `npm start` 即为生产模式
 ```
+
+自行打包桌面版时，使用 Node.js 24 运行 `npm ci`，然后在 Windows x64 上运行 `npm run desktop:package:win`，或在 Apple Silicon Mac 上运行 `npm run desktop:package:mac:arm64`。安装包生成在 `dist/desktop/`。另见 [macOS 分发指南](docs/mvp/desktop-shell/macos-distribution.md)。
 
 更多内容见[开发说明](docs/development.md)。
 

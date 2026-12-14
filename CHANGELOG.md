@@ -4,9 +4,12 @@ All notable user-facing changes are documented here. This project follows [Seman
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-14
+
 ### Added
 
-- Windows x64 desktop installer and automated verification of both Windows and macOS Apple Silicon packages.
+- An unsigned Windows x64 installer that bundles the runtime and installs for the current user.
+- Automated checks for the installed Windows app and the macOS Apple Silicon app from the DMG.
 
 ### Fixed
 

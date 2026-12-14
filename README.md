@@ -7,9 +7,9 @@
 Write one prompt, run it on several image models at once, then refine the results with reference images and on-canvas markup. Everything stays on your machine.<br>
 Works with OpenAI, Google AI Studio, xAI, OpenRouter, Qwen, Doubao, SiliconFlow, fal.ai and ZenMux.
 
-[![License](https://img.shields.io/badge/license-Apache--2.0-111111)](LICENSE) ![Node](https://img.shields.io/badge/node-20%20%7C%2022%20%7C%2024-111111) ![Next.js](https://img.shields.io/badge/Next.js-111111?logo=nextdotjs&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-111111?logo=sqlite&logoColor=white) ![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
+[![License](https://img.shields.io/badge/license-Apache--2.0-111111)](LICENSE) ![Node](https://img.shields.io/badge/node-20%20%7C%2022%20%7C%2024-111111) ![Next.js](https://img.shields.io/badge/Next.js-111111?logo=nextdotjs&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-111111?logo=sqlite&logoColor=white) ![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4) ![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
 
-**[Features](#features)** &nbsp;·&nbsp; **[Quick start](#quick-start)** &nbsp;·&nbsp; **[Desktop app](#macos-desktop-app)** &nbsp;·&nbsp; **English** · [简体中文](README.zh-CN.md)
+**[Features](#features)** &nbsp;·&nbsp; **[Quick start](#quick-start)** &nbsp;·&nbsp; **[Windows](#windows-desktop-app)** &nbsp;·&nbsp; **[macOS](#macos-desktop-app)** &nbsp;·&nbsp; **English** · [简体中文](README.zh-CN.md)
 
 <br>
 
@@ -50,7 +50,9 @@ Favorite the results you like. **Gallery** collects favorites from every workspa
 
 ## Quick start
 
-On a Mac, you can [download the desktop app](#macos-desktop-app) instead. To run from source with Node.js 24 (20 and 22 LTS also work):
+Download the desktop app for [Windows x64](#windows-desktop-app) or [macOS on Apple Silicon](#macos-desktop-app). Both include Node.js. Open **Providers** in a workspace and enter an API key to start generating images.
+
+To run the web app from source, use Node.js 24 (20 and 22 LTS also work).
 
 ```sh
 nvm install && nvm use
@@ -63,15 +65,19 @@ Open [http://localhost:3000](http://localhost:3000) and create a workspace. [`.e
 
 ## Windows desktop app
 
-Open a successful main branch build in [GitHub Actions](https://github.com/diverHansun/open-img-generator/actions/workflows/desktop.yml), download and extract `open-img-generator-win-x64`, then run the installer. You don't need Node.js to use the app.
+Starting with v0.2.2, download the installer ending in `-win-x64-setup.exe` from **Assets** on [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest). Double-click it to install for the current user. The app stores data in `%APPDATA%\open-img-generator\data`.
 
-On Windows x64 with Node.js 24, run `npm ci` followed by `npm run desktop:package:win`. Open `dist/desktop/open-img-generator-<version>-win-x64-setup.exe` to install for the current user. The installer is unsigned. The app bundles its runtime and stores data in `%APPDATA%\open-img-generator\data`.
+**The installer is unsigned.** Windows may show an unknown publisher warning. Before running the installer, compare its hash with `SHA256SUMS.txt` from the same release. For v0.2.2, run this command in PowerShell from your download folder.
+
+```powershell
+Get-FileHash .\open-img-generator-0.2.2-win-x64-setup.exe -Algorithm SHA256
+```
 
 ## macOS desktop app
 
 Download the Apple Silicon DMG from [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest), drag the app into Applications and open it. Node.js is not required.
 
-The build is not signed with an Apple Developer ID or notarized. If macOS blocks the first launch, check the download against the SHA-256 checksum on the release page, then follow [Apple's instructions](https://support.apple.com/en-us/102445). To build it yourself, run `npm run desktop:package:mac:arm64` and see the [macOS distribution guide](docs/mvp/desktop-shell/macos-distribution.md).
+The build is not signed with an Apple Developer ID or notarized. If macOS blocks the first launch, check the download against the SHA-256 checksum on the release page, then follow [Apple's instructions](https://support.apple.com/en-us/102445).
 
 ## Development
 
@@ -80,6 +86,8 @@ npm run typecheck
 npm test
 npm run build      # then `npm start` for production
 ```
+
+To build a desktop installer, run `npm ci` with Node.js 24, then `npm run desktop:package:win` on Windows x64 or `npm run desktop:package:mac:arm64` on Apple Silicon. Installers appear in `dist/desktop/`. See the [macOS distribution guide](docs/mvp/desktop-shell/macos-distribution.md).
 
 More in the [development notes](docs/development.md).
 
