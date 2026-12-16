@@ -4,9 +4,15 @@ All notable user-facing changes are documented here. This project follows [Seman
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-16
+
 ### Added
 
 - Desktop updates on macOS and Windows. Use the home screen download arrow or check manually in Settings → About. The app verifies the installer before opening it and waits for confirmation before quitting.
+
+### Fixed
+
+- Desktop builds keep page caches out of the app bundle so opening the home screen preserves the macOS code signature.
 
 ## [0.2.2] - 2026-12-14
 

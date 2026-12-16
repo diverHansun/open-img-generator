@@ -55,11 +55,11 @@ For signing and notarization, see the [macOS distribution guide](mvp/desktop-she
 
 Packaged builds check the latest stable GitHub Release on startup. The home screen arrow appears only when a newer matching installer is available. Settings → About also provides a manual check. The app uses GitHub’s asset size and SHA-256 digest to verify the file after download and again before opening it. This checks integrity and relies on the release account for authenticity.
 
-To test Windows x64 when the published version and the checkout both say 0.2.2, run these PowerShell commands in a disposable checkout on a test machine. The version override applies only to that checkout. The unpacked app shares the installed app’s data directory, so use a separate Windows account or VM for a clean test.
+To test Windows x64 when the published version and the checkout both say 0.2.3, run these PowerShell commands in a disposable checkout on a test machine. The version override applies only to that checkout. The unpacked app shares the installed app’s data directory, so use a separate Windows account or VM for a clean test.
 
 ```powershell
 npm ci
-npm pkg set version=0.2.1
+npm pkg set version=0.2.2
 npm run desktop:package:win
 & ".\dist\desktop\win-unpacked\open image generator.exe"
 ```

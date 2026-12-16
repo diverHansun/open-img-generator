@@ -63,6 +63,10 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) and create a workspace. [`.env.example`](.env.example) lists every provider key and optional setting; Node setup tips and proxy details are in the [development notes](docs/development.md).
 
+## Desktop updates
+
+If you use v0.2.2 or earlier, download and install v0.2.3 manually. Starting with v0.2.3, the app checks for updates on launch. Click the arrow at the bottom left of the home screen or go to Settings → About to check manually. Downloads can continue in the background. Once the app verifies the installer, finish any active tasks before choosing **Quit and install**. On macOS, drag the app into Applications and choose Replace. On Windows, follow the installer prompts.
+
 ## Windows desktop app
 
 Download the installer ending in `-win-x64-setup.exe` from [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest) (v0.2.2 or later). This is the only file you need. Double-click it to install for the current user. The app stores data in `%APPDATA%\open-img-generator\data`.
@@ -72,10 +76,10 @@ Download the installer ending in `-win-x64-setup.exe` from [GitHub Releases](htt
 <details>
 <summary>Optional download verification</summary>
 
-For v0.2.2, run this command in PowerShell from your download folder. Compare the result with the EXE entry in `SHA256SUMS.txt` from the same release.
+For v0.2.3, run this command in PowerShell from your download folder. Compare the result with the EXE entry in `SHA256SUMS.txt` from the same release.
 
 ```powershell
-Get-FileHash .\open-img-generator-0.2.2-win-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\open-img-generator-0.2.3-win-x64-setup.exe -Algorithm SHA256
 ```
 
 </details>

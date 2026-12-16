@@ -63,6 +63,10 @@ npm run dev
 
 打开 [http://localhost:3000](http://localhost:3000)，新建一个工作区即可。各服务商的 Key 名称和可选配置见 [`.env.example`](.env.example)；Node 安装和代理设置见[开发说明](docs/development.md)。
 
+## 桌面版更新
+
+使用 v0.2.2 或更早版本的用户需要手动下载安装 v0.2.3。从 v0.2.3 起，应用启动时会检查更新。有新版时，点击首页左下角的箭头即可查看更新说明并下载，也可在「设置 → 关于」中手动检查。下载可在后台继续。安装包校验通过后，请等当前任务完成，再选择「退出并安装」。macOS 用户将应用拖入「应用程序」并选择替换，Windows 用户按安装程序提示操作。
+
 ## Windows 桌面版
 
 从 [GitHub Releases](https://github.com/diverHansun/open-img-generator/releases/latest) 下载以 `-win-x64-setup.exe` 结尾的安装包（v0.2.2 起提供）。只需下载这一个文件，双击即可为当前用户安装。应用数据保存在 `%APPDATA%\open-img-generator\data`。
@@ -72,10 +76,10 @@ npm run dev
 <details>
 <summary>可选：校验下载文件</summary>
 
-以 v0.2.2 为例，在下载目录用 PowerShell 运行以下命令，将结果与同一发布页 `SHA256SUMS.txt` 中 EXE 对应的值对比。
+以 v0.2.3 为例，在下载目录用 PowerShell 运行以下命令，将结果与同一发布页 `SHA256SUMS.txt` 中 EXE 对应的值对比。
 
 ```powershell
-Get-FileHash .\open-img-generator-0.2.2-win-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\open-img-generator-0.2.3-win-x64-setup.exe -Algorithm SHA256
 ```
 
 </details>
