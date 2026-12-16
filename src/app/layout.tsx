@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 
+import { DesktopUpdateDialog } from '@/components/settings/desktop-update-dialog';
 import { AuthGate } from '@/components/auth/auth-gate';
 import { LocaleProvider } from '@/components/i18n/locale-provider';
 
@@ -16,7 +17,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="zh-CN">
       <body className={appFontClassName}>
         <LocaleProvider>
-          <AuthGate>{children}</AuthGate>
+          <AuthGate>
+            {children}
+            <DesktopUpdateDialog />
+          </AuthGate>
         </LocaleProvider>
       </body>
     </html>

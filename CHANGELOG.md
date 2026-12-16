@@ -4,6 +4,10 @@ All notable user-facing changes are documented here. This project follows [Seman
 
 ## [Unreleased]
 
+### Added
+
+- Desktop updates on macOS and Windows. Use the home screen download arrow or check manually in Settings → About. The app verifies the installer before opening it and waits for confirmation before quitting.
+
 ## [0.2.2] - 2026-12-14
 
 ### Added

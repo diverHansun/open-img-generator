@@ -295,6 +295,11 @@ export function SettingsScreen({ projectId }: { projectId: string }) {
           <section className={styles.section} aria-labelledby="about-title">
             <h2 id="about-title">{t('settings.about.title')}</h2>
             <p>{t('settings.about.version', { version: view.app.version })}</p>
+            {desktopBridge && desktopInfo && (
+              <Button type="button" variant="secondary" onClick={() => void desktopBridge.update('check')}>
+                {t('update.check')}
+              </Button>
+            )}
             <p>{t('settings.about.license', { license: view.app.license })}</p>
             <a
               className={styles.licenseLink}

@@ -28,7 +28,10 @@ function runNode(args, environment = process.env, cwd = projectRoot) {
   });
 }
 
-await runNode([process.env.npm_execpath, 'run', 'build']);
+await runNode([process.env.npm_execpath, 'run', 'build'], {
+  ...process.env,
+  DESKTOP_PACKAGE_BUILD: '1',
+});
 await runNode([process.env.npm_execpath, 'run', 'desktop:compile']);
 
 for (const arch of architectures) {

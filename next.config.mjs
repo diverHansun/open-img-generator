@@ -15,6 +15,8 @@ const nextConfig = {
   ...(distDir ? { distDir } : {}),
   serverExternalPackages: ['better-sqlite3', 'sharp'],
   experimental: {
+    // Runtime route caches must not modify files in the signed app bundle.
+    ...(process.env.DESKTOP_PACKAGE_BUILD === '1' ? { isrFlushToDisk: false } : {}),
     middlewareClientMaxBodySize: '30mb',
     serverActions: {
       bodySizeLimit: "20mb",

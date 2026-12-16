@@ -1,6 +1,8 @@
 export const DESKTOP_API_GLOBAL = 'openImageGeneratorDesktop' as const;
 
 export const desktopIpcChannels = {
+  update: 'desktop:update',
+  updateState: 'desktop:update-state',
   runtimeInfo: 'desktop:runtime-info',
   openDataDirectory: 'desktop:open-data-directory',
   chooseDownloadDirectory: 'desktop:choose-download-directory',
@@ -20,7 +22,22 @@ export type DesktopRuntimeInfo = {
   credentialStorageMode: DesktopCredentialStorageMode;
 };
 
+export type UpdateAction = 'check' | 'download' | 'install' | 'skip' | 'dismiss' | 'status';
+export type UpdateState = {
+  phase: 'idle' | 'checking' | 'current' | 'unavailable' | 'available' | 'downloading'
+    | 'verifying' | 'ready' | 'opening' | 'failed' | 'invalid';
+  visible: boolean;
+  skipped?: boolean;
+  version?: string;
+  notes?: string;
+  size?: number;
+  received?: number;
+  platform?: string;
+};
+
 export type DesktopBridge = {
+  update(action: UpdateAction): Promise<void>;
+  onUpdate(listener: (state: UpdateState) => void): () => void;
   getRuntimeInfo(): Promise<DesktopRuntimeInfo>;
   openDataDirectory(): Promise<void>;
   chooseDownloadDirectory(): Promise<DesktopRuntimeInfo>;

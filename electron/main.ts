@@ -7,6 +7,8 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  Menu,
+  MenuItem,
   safeStorage,
   session,
   shell,
@@ -16,6 +18,8 @@ import {
 import {
   desktopIpcChannels,
   type DesktopRuntimeInfo,
+  type UpdateAction,
+  type UpdateState,
 } from '../src/lib/desktop-bridge';
 import { rotateLogFileIfNeeded } from '../src/lib/observability/log-rotation';
 import { isAllowedExternalUrl } from './security/external-links';
@@ -34,6 +38,7 @@ import {
   startLocalServer,
   type RunningLocalServer,
 } from './runtime/local-server';
+import { createUpdater } from './updates';
 
 const APP_NAME = 'open image generator';
 const AUTH_COOKIE_NAME = 'open_image_generator_auth';
@@ -260,7 +265,36 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  const sendUpdate = (state: UpdateState) => {
+    mainWindow?.webContents.send(desktopIpcChannels.updateState, state);
+  };
+  const updater = createUpdater(sendUpdate, log);
+  ipcMain.handle(desktopIpcChannels.update, (event, action: UpdateAction) => {
+    requireTrustedSender(event);
+    if (event.senderFrame !== mainWindow?.webContents.mainFrame) return;
+    if (action === 'status') sendUpdate(updater.status());
+    else if (['check', 'download', 'install', 'skip', 'dismiss'].includes(action)) {
+      return updater.run(action);
+    }
+  });
   await createMainWindow(origin);
+  const menu = Menu.getApplicationMenu();
+  const mac = process.platform === 'darwin';
+  const submenu = mac
+    ? menu?.items[0]?.submenu
+    : (menu?.items.find(item => item.role === 'help') ?? menu?.items[0])?.submenu;
+  if (menu && submenu) {
+    submenu.insert(mac ? 1 : 0, new MenuItem({
+      label: app.getLocale().startsWith('zh') ? '检查更新…' : 'Check for Updates…',
+      click: async () => {
+        if (!mainWindow) await createMainWindow(origin);
+        mainWindow?.show();
+        await updater.run('check');
+      },
+    }));
+    Menu.setApplicationMenu(menu);
+  }
+  void updater.run('startup');
 }
 
 async function createMainWindow(origin: string): Promise<void> {
